@@ -6,4 +6,5 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+krust-runtime = { path = "../krust-runtime" }
 winit = "0.29"
