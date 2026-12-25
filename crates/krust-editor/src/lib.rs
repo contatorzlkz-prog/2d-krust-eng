@@ -532,6 +532,49 @@ mod tests {
     }
 
     #[test]
+    fn ipc_mutations_share_editor_history() {
+        let mut document = EditorDocument::default();
+        let response = handle_ipc_request(
+            &mut document,
+            EditorRequest::ApplyMutation {
+                mutation: SceneMutation::CreateEntity {
+                    name: "From MCP".to_owned(),
+                },
+            },
+        );
+        assert!(matches!(response, EditorResponse::Applied));
+        assert_eq!(document.scene.len(), 2);
+        let response = handle_ipc_request(&mut document, EditorRequest::Undo);
+        assert_eq!(response, EditorResponse::HistoryChanged { changed: true });
+        assert_eq!(document.scene.len(), 1);
+    }
+
+    #[test]
+    fn ipc_rejects_invalid_transform_without_changing_scene() {
+        let mut document = EditorDocument::default();
+        let response = handle_ipc_request(
+            &mut document,
+            EditorRequest::ApplyMutation {
+                mutation: SceneMutation::SetTransform {
+                    id: EntityId(1),
+                    transform: krust_core::Transform2 {
+                        position: Vec2::new(f32::NAN, 0.0),
+                        ..krust_core::Transform2::default()
+                    },
+                },
+            },
+        );
+        assert!(matches!(
+            response,
+            EditorResponse::Error { code, .. } if code == "mutation_rejected"
+        ));
+        assert_eq!(
+            document.scene.entity(EntityId(1)).expect("default sprite").transform,
+            krust_core::Transform2::default()
+        );
+    }
+
+    #[test]
     fn camera_centers_world_origin_in_the_viewport() {
         let document = EditorDocument {
             camera_position: Vec2::new(10.0, 20.0),
