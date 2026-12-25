@@ -77,7 +77,13 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
 
         match event {
             Event::UserEvent(EditorUserEvent::Ipc { request, reply }) => {
-                let response = handle_ipc_request(&mut document, request.request);
+                let response = match request.request {
+                    EditorRequest::CaptureViewport {
+                        max_width,
+                        max_height,
+                    } => capture_viewport_response(&renderer, max_width, max_height),
+                    request => handle_ipc_request(&mut document, request),
+                };
                 let _ = reply.send(response);
                 window.request_redraw();
             }
@@ -389,6 +395,44 @@ fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> 
             "not_implemented",
             "viewport capture is not available through IPC yet",
         ),
+    }
+}
+
+const MAX_IPC_CAPTURE_DIMENSION: u32 = 640;
+
+fn capture_viewport_response(
+    renderer: &WgpuRenderer,
+    max_width: u32,
+    max_height: u32,
+) -> EditorResponse {
+    let frame = match renderer.capture_rgba8() {
+        Ok(frame) => frame,
+        Err(error) => return ipc_error("capture_failed", &error.to_string()),
+    };
+    let max_width = max_width.min(MAX_IPC_CAPTURE_DIMENSION);
+    let max_height = max_height.min(MAX_IPC_CAPTURE_DIMENSION);
+    if max_width == 0 || max_height == 0 {
+        return ipc_error("invalid_dimensions", "capture dimensions must be positive");
+    }
+    let scale = (max_width as f32 / frame.size.width as f32)
+        .min(max_height as f32 / frame.size.height as f32)
+        .min(1.0);
+    let width = ((frame.size.width as f32 * scale).floor() as u32).max(1);
+    let height = ((frame.size.height as f32 * scale).floor() as u32).max(1);
+    let mut rgba8 = vec![0; width as usize * height as usize * 4];
+    for y in 0..height {
+        let source_y = (y as u64 * u64::from(frame.size.height) / u64::from(height)) as usize;
+        for x in 0..width {
+            let source_x = (x as u64 * u64::from(frame.size.width) / u64::from(width)) as usize;
+            let source = (source_y * frame.size.width as usize + source_x) * 4;
+            let target = (y as usize * width as usize + x as usize) * 4;
+            rgba8[target..target + 4].copy_from_slice(&frame.pixels[source..source + 4]);
+        }
+    }
+    EditorResponse::ViewportCaptured {
+        width,
+        height,
+        rgba8,
     }
 }
 
