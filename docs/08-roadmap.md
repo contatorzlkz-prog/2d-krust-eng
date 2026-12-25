@@ -34,7 +34,7 @@ M0 -> M1 -> M2 -> M3 -> M4 -> M5
 - M0: workspace e CI configurados; execução do CI ainda precisa ser confirmada.
 - M1: base inicial de matemática e cena implementada; comandos, componentes completos e undo/redo ainda pendentes.
 - M2: importação PNG RGBA8, recipes de spritesheet versionadas/validadas e atlas shelf determinístico implementados. Formatos adicionais e integração no editor pendentes.
-- M3: câmera 2D, ordenação, batching por runs de textura e backend Null implementados. Backend gráfico wgpu, shaders, alpha blending na GPU e captura real de viewport ainda pendentes; portanto M3 está parcial.
+- M3: câmera 2D, ordenação, batching, backend Null e backend wgpu offscreen implementados no código. O backend cria sprites texturizados, aplica tint/alpha, redimensiona o alvo e permite capturar RGBA8 em RAM com limite de 256 MiB. A criação do adaptador/dispositivo e a execução gráfica ainda não foram validadas em CI nem em GPU real; integração com janela/surface e captura visual do editor ficam para M5/M7. M3 permanece em validação.
 
 ## Próximo passo
-Completar M3 com backend gráfico real e captura; depois iniciar runtime M4. Não marcar marcos concluídos sem evidências de CI e execução real.
+Validar formatação, compilação e testes no CI; executar teste gráfico em hardware compatível. Depois iniciar runtime M4. Não marcar marcos concluídos sem evidências de CI e execução real.
