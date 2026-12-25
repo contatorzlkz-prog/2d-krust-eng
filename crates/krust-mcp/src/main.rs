@@ -1,6 +1,5 @@
 use std::{
-    fs,
-    io,
+    fs, io,
     path::{Component, Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -10,8 +9,7 @@ use std::{
 
 use krust_core::{Entity, Scene};
 use rmcp::{
-    handler::server::wrapper::Parameters, schemars, tool, tool_router, ServiceExt,
-    transport::stdio,
+    handler::server::wrapper::Parameters, schemars, tool, tool_router, transport::stdio, ServiceExt,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -81,16 +79,19 @@ impl ProjectContext {
         })
     }
 
-    fn project_tree(&self, path: Option<&str>, max_depth: Option<u8>, max_entries: Option<usize>) -> Value {
+    fn project_tree(
+        &self,
+        path: Option<&str>,
+        max_depth: Option<u8>,
+        max_entries: Option<usize>,
+    ) -> Value {
         let relative = path.unwrap_or("");
         let directory = match self.resolve_directory(relative) {
             Ok(path) => path,
             Err(error) => return json!({"ok": false, "error": error}),
         };
         let depth = max_depth.unwrap_or(3).clamp(1, TREE_DEPTH_LIMIT);
-        let limit = max_entries
-            .unwrap_or(200)
-            .clamp(1, TREE_ENTRY_LIMIT);
+        let limit = max_entries.unwrap_or(200).clamp(1, TREE_ENTRY_LIMIT);
         let mut collector = TreeCollector {
             max_depth: depth,
             max_entries: limit,
@@ -265,11 +266,13 @@ impl ProjectContext {
     fn resolve_path(&self, relative: &str) -> Result<PathBuf, String> {
         let requested = Path::new(relative);
         if requested.is_absolute()
-            || requested.components().any(|component| {
-                !matches!(component, Component::Normal(_))
-            })
+            || requested
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
         {
-            return Err("caminho inválido: use somente caminhos relativos dentro do projeto".to_owned());
+            return Err(
+                "caminho inválido: use somente caminhos relativos dentro do projeto".to_owned(),
+            );
         }
         let candidate = self.root.join(requested);
         let canonical = fs::canonicalize(&candidate)
@@ -413,13 +416,7 @@ fn collect_scene_files(
         let name = entry.file_name();
         let child_relative = relative.join(&name);
         if file_type.is_dir() {
-            collect_scene_files(
-                root,
-                &entry.path(),
-                &child_relative,
-                depth + 1,
-                output,
-            )?;
+            collect_scene_files(root, &entry.path(), &child_relative, depth + 1, output)?;
         } else if file_type.is_file()
             && name.to_string_lossy().ends_with(".kscene")
             && entry.path().starts_with(root)
@@ -453,12 +450,16 @@ struct KrustMcp {
 
 #[tool_router(server_handler)]
 impl KrustMcp {
-    #[tool(description = "Retorna nome, versão, manifest e quantidade de cenas do projeto Krust aberto. Somente leitura.")]
+    #[tool(
+        description = "Retorna nome, versão, manifest e quantidade de cenas do projeto Krust aberto. Somente leitura."
+    )]
     fn project_get_info(&self) -> String {
         encode(self.project.project_get_info())
     }
 
-    #[tool(description = "Lista a árvore de arquivos do projeto. Caminhos relativos, profundidade e quantidade de entradas são limitados; symlinks e diretórios de build são omitidos.")]
+    #[tool(
+        description = "Lista a árvore de arquivos do projeto. Caminhos relativos, profundidade e quantidade de entradas são limitados; symlinks e diretórios de build são omitidos."
+    )]
     fn project_tree(&self, Parameters(params): Parameters<ProjectTreeParams>) -> String {
         encode(self.project.project_tree(
             params.path.as_deref(),
@@ -467,20 +468,25 @@ impl KrustMcp {
         ))
     }
 
-    #[tool(description = "Inspeciona uma cena .kscene versionada e retorna entidades, IDs e transforms. Não modifica arquivos.")]
+    #[tool(
+        description = "Inspeciona uma cena .kscene versionada e retorna entidades, IDs e transforms. Não modifica arquivos."
+    )]
     fn scene_inspect(&self, Parameters(params): Parameters<SceneInspectParams>) -> String {
         encode(self.project.scene_inspect(&params.path))
     }
 
-    #[tool(description = "Lê diagnósticos básicos do manifest krust.toml e dos arquivos .kscene. Não executa scripts nem compila o projeto.")]
+    #[tool(
+        description = "Lê diagnósticos básicos do manifest krust.toml e dos arquivos .kscene. Não executa scripts nem compila o projeto."
+    )]
     fn read_diagnostics(&self) -> String {
         encode(self.project.read_diagnostics())
     }
 }
 
 fn encode(value: Value) -> String {
-    serde_json::to_string_pretty(&value)
-        .unwrap_or_else(|error| format!(r#"{{"ok":false,"error":"falha ao serializar resposta: {error}"}}"#))
+    serde_json::to_string_pretty(&value).unwrap_or_else(|error| {
+        format!(r#"{{"ok":false,"error":"falha ao serializar resposta: {error}"}}"#)
+    })
 }
 
 #[tokio::main]
@@ -509,13 +515,13 @@ mod tests {
 
     fn temporary_project() -> PathBuf {
         let id = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "krust-mcp-test-{}-{id}",
-            std::process::id()
-        ));
+        let root = std::env::temp_dir().join(format!("krust-mcp-test-{}-{id}", std::process::id()));
         fs::create_dir_all(root.join("scenes")).expect("create project directories");
-        fs::write(root.join("krust.toml"), "[project]\nname = \"Fixture\"\nversion = \"0.1.0\"\n")
-            .expect("write manifest");
+        fs::write(
+            root.join("krust.toml"),
+            "[project]\nname = \"Fixture\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("write manifest");
         root
     }
 
@@ -559,8 +565,7 @@ mod tests {
     #[test]
     fn diagnostics_report_invalid_scene_json() {
         let root = temporary_project();
-        fs::write(root.join("scenes/broken.kscene"), "{not-json")
-            .expect("write broken scene");
+        fs::write(root.join("scenes/broken.kscene"), "{not-json").expect("write broken scene");
         let project = ProjectContext::open(&root).expect("open project");
         let result = project.read_diagnostics();
         assert_eq!(result["error_count"], 1);
