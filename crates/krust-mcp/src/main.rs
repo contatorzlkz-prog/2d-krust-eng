@@ -1,11 +1,17 @@
 use std::{
     fs, io,
     path::{Component, Path, PathBuf},
-    sync::{atomic::{AtomicU64, Ordering}, Arc},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
 };
 
 use krust_core::{Entity, EntityId, Scene, Transform2};
-use krust_ipc::{EditorRequest, EditorResponse, RequestEnvelope, ResponseEnvelope, SceneMutation, PROTOCOL_VERSION};
+use krust_ipc::{
+    EditorRequest, EditorResponse, RequestEnvelope, ResponseEnvelope, SceneMutation,
+    PROTOCOL_VERSION,
+};
 use krust_math::Vec2;
 use rmcp::{
     handler::server::wrapper::Parameters, schemars, tool, tool_router, transport::stdio, ServiceExt,
@@ -298,7 +304,9 @@ impl ProjectContext {
                 let state_dir = self.root.join(".krust");
                 let directory_metadata = match fs::symlink_metadata(&state_dir) {
                     Ok(metadata) => metadata,
-                    Err(error) => return json!({"ok": false, "code": "editor_unavailable", "error": format!("editor IPC directory is unavailable: {error}")}),
+                    Err(error) => {
+                        return json!({"ok": false, "code": "editor_unavailable", "error": format!("editor IPC directory is unavailable: {error}")})
+                    }
                 };
                 if directory_metadata.file_type().is_symlink()
                     || !directory_metadata.is_dir()
@@ -309,7 +317,9 @@ impl ProjectContext {
                 let socket = state_dir.join("editor.sock");
                 let socket_metadata = match fs::symlink_metadata(&socket) {
                     Ok(metadata) => metadata,
-                    Err(error) => return json!({"ok": false, "code": "editor_unavailable", "error": format!("editor is not running or its socket is unavailable: {error}")}),
+                    Err(error) => {
+                        return json!({"ok": false, "code": "editor_unavailable", "error": format!("editor is not running or its socket is unavailable: {error}")})
+                    }
                 };
                 if !socket_metadata.file_type().is_socket() {
                     return json!({"ok": false, "code": "ipc_path_rejected", "error": "editor IPC endpoint is not a Unix socket"});
@@ -330,15 +340,30 @@ impl ProjectContext {
 
         match result {
             Ok(response) => match response.response {
-                EditorResponse::Status { is_running, entity_count, can_undo, can_redo } => json!({
+                EditorResponse::Status {
+                    is_running,
+                    entity_count,
+                    can_undo,
+                    can_redo,
+                } => json!({
                     "ok": true, "is_running": is_running, "entity_count": entity_count,
                     "can_undo": can_undo, "can_redo": can_redo
                 }),
                 EditorResponse::Applied => json!({"ok": true}),
-                EditorResponse::HistoryChanged { changed } => json!({"ok": true, "changed": changed}),
-                EditorResponse::CheckpointCreated { checkpoint_id } => json!({"ok": true, "checkpoint_id": checkpoint_id}),
-                EditorResponse::ViewportCaptured { width, height, rgba8 } => json!({"ok": true, "width": width, "height": height, "rgba8": rgba8}),
-                EditorResponse::Error { code, message } => json!({"ok": false, "code": code, "error": message}),
+                EditorResponse::HistoryChanged { changed } => {
+                    json!({"ok": true, "changed": changed})
+                }
+                EditorResponse::CheckpointCreated { checkpoint_id } => {
+                    json!({"ok": true, "checkpoint_id": checkpoint_id})
+                }
+                EditorResponse::ViewportCaptured {
+                    width,
+                    height,
+                    rgba8,
+                } => json!({"ok": true, "width": width, "height": height, "rgba8": rgba8}),
+                EditorResponse::Error { code, message } => {
+                    json!({"ok": false, "code": code, "error": message})
+                }
             },
             Err(error) => json!({"ok": false, "code": "editor_unavailable", "error": error}),
         }
@@ -572,34 +597,55 @@ impl KrustMcp {
         encode(self.project.read_diagnostics())
     }
 
-    #[tool(description = "Consulta o estado da instância do editor Krust em execução. Requer o editor aberto na raiz deste projeto.")]
+    #[tool(
+        description = "Consulta o estado da instância do editor Krust em execução. Requer o editor aberto na raiz deste projeto."
+    )]
     fn editor_get_status(&self) -> String {
         encode(self.project.editor_request(EditorRequest::GetStatus))
     }
 
-    #[tool(description = "Cria uma entidade na cena aberta do editor. A alteração entra no histórico Undo/Redo.")]
+    #[tool(
+        description = "Cria uma entidade na cena aberta do editor. A alteração entra no histórico Undo/Redo."
+    )]
     fn editor_create_entity(&self, Parameters(params): Parameters<CreateEntityParams>) -> String {
         encode(self.project.editor_request(EditorRequest::ApplyMutation {
             mutation: SceneMutation::CreateEntity { name: params.name },
         }))
     }
 
-    #[tool(description = "Exclui uma entidade da cena aberta. Operação destrutiva: use somente quando o usuário tiver solicitado ou confirmado a exclusão.")]
+    #[tool(
+        description = "Exclui uma entidade da cena aberta. Operação destrutiva: use somente quando o usuário tiver solicitado ou confirmado a exclusão."
+    )]
     fn editor_delete_entity(&self, Parameters(params): Parameters<EntityIdParams>) -> String {
         encode(self.project.editor_request(EditorRequest::ApplyMutation {
-            mutation: SceneMutation::DeleteEntity { id: EntityId(params.id) },
+            mutation: SceneMutation::DeleteEntity {
+                id: EntityId(params.id),
+            },
         }))
     }
 
-    #[tool(description = "Altera o nome de uma entidade na cena aberta do editor. A alteração entra no histórico Undo/Redo.")]
-    fn editor_set_entity_name(&self, Parameters(params): Parameters<SetEntityNameParams>) -> String {
+    #[tool(
+        description = "Altera o nome de uma entidade na cena aberta do editor. A alteração entra no histórico Undo/Redo."
+    )]
+    fn editor_set_entity_name(
+        &self,
+        Parameters(params): Parameters<SetEntityNameParams>,
+    ) -> String {
         encode(self.project.editor_request(EditorRequest::ApplyMutation {
-            mutation: SceneMutation::SetName { id: EntityId(params.id), name: params.name },
+            mutation: SceneMutation::SetName {
+                id: EntityId(params.id),
+                name: params.name,
+            },
         }))
     }
 
-    #[tool(description = "Altera posição, rotação e escala de uma entidade. Valores não finitos são rejeitados pelo domínio da engine.")]
-    fn editor_set_entity_transform(&self, Parameters(params): Parameters<SetEntityTransformParams>) -> String {
+    #[tool(
+        description = "Altera posição, rotação e escala de uma entidade. Valores não finitos são rejeitados pelo domínio da engine."
+    )]
+    fn editor_set_entity_transform(
+        &self,
+        Parameters(params): Parameters<SetEntityTransformParams>,
+    ) -> String {
         encode(self.project.editor_request(EditorRequest::ApplyMutation {
             mutation: SceneMutation::SetTransform {
                 id: EntityId(params.id),
@@ -612,12 +658,16 @@ impl KrustMcp {
         }))
     }
 
-    #[tool(description = "Desfaz a última alteração da cena no histórico compartilhado com o editor.")]
+    #[tool(
+        description = "Desfaz a última alteração da cena no histórico compartilhado com o editor."
+    )]
     fn editor_undo(&self) -> String {
         encode(self.project.editor_request(EditorRequest::Undo))
     }
 
-    #[tool(description = "Refaz a última alteração desfeita no histórico compartilhado com o editor.")]
+    #[tool(
+        description = "Refaz a última alteração desfeita no histórico compartilhado com o editor."
+    )]
     fn editor_redo(&self) -> String {
         encode(self.project.editor_request(EditorRequest::Redo))
     }
@@ -631,7 +681,6 @@ impl KrustMcp {
     fn editor_stop(&self) -> String {
         encode(self.project.editor_request(EditorRequest::Stop))
     }
-
 }
 
 fn encode(value: Value) -> String {
