@@ -88,9 +88,7 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                 if let Some(key) = map_key(code) {
                                     input.set_key(key, event.state == ElementState::Pressed);
                                 }
-                                if code == KeyCode::Escape
-                                    && event.state == ElementState::Pressed
-                                {
+                                if code == KeyCode::Escape && event.state == ElementState::Pressed {
                                     target.exit();
                                 } else {
                                     window.request_redraw();
