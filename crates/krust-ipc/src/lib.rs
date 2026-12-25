@@ -6,6 +6,9 @@
 use krust_core::{EntityId, Transform2};
 use serde::{Deserialize, Serialize};
 
+#[cfg(unix)]
+pub mod transport;
+
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
