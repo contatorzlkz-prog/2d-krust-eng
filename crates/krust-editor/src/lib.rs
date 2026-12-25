@@ -312,6 +312,19 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                 ui.separator();
                 ui.label("Cena sem título");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(document.history.can_redo(), egui::Button::new("Redo"))
+                        .clicked()
+                    {
+                        document.redo();
+                    }
+                    if ui
+                        .add_enabled(document.history.can_undo(), egui::Button::new("Undo"))
+                        .clicked()
+                    {
+                        document.undo();
+                    }
+                    ui.separator();
                     if document.runtime.is_running() {
                         if ui.button("Stop").clicked() {
                             document.stop();
