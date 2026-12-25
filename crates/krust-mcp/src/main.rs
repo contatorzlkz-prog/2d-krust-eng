@@ -356,6 +356,7 @@ impl ProjectContext {
                 EditorResponse::CheckpointCreated { checkpoint_id } => {
                     json!({"ok": true, "checkpoint_id": checkpoint_id})
                 }
+                EditorResponse::CheckpointRestored => json!({"ok": true, "restored": true}),
                 EditorResponse::ViewportCaptured {
                     width,
                     height,
@@ -558,6 +559,12 @@ struct SetEntityTransformParams {
     scale_y: f32,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct CheckpointIdParams {
+    /// ID returned by editor_create_checkpoint.
+    checkpoint_id: String,
+}
+
 #[derive(Clone)]
 struct KrustMcp {
     project: Arc<ProjectContext>,
@@ -670,6 +677,21 @@ impl KrustMcp {
     )]
     fn editor_redo(&self) -> String {
         encode(self.project.editor_request(EditorRequest::Redo))
+    }
+
+    #[tool(description = "Cria um checkpoint em memória da cena base e do histórico Undo/Redo. Até 16 checkpoints recentes são mantidos; cada cena tem limite de 8 MiB. Retorna um ID para editor_restore_checkpoint.")]
+    fn editor_create_checkpoint(&self) -> String {
+        encode(self.project.editor_request(EditorRequest::CreateCheckpoint))
+    }
+
+    #[tool(description = "Restaura a cena base, seleção e histórico Undo/Redo de um checkpoint em memória. O runtime Play é encerrado. Checkpoints antigos podem expirar quando o limite é excedido.")]
+    fn editor_restore_checkpoint(
+        &self,
+        Parameters(params): Parameters<CheckpointIdParams>,
+    ) -> String {
+        encode(self.project.editor_request(EditorRequest::RestoreCheckpoint {
+            checkpoint_id: params.checkpoint_id,
+        }))
     }
 
     #[tool(description = "Inicia o runtime Play da cena aberta no editor.")]
