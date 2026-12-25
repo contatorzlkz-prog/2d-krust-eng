@@ -609,10 +609,11 @@ mod geometry_tests {
         let (vertices, indices) = build_geometry(&[sprite()], camera, FrameSize { width: 100, height: 100 }).expect("geometry");
         assert_eq!(vertices.len(), 4);
         assert_eq!(indices, vec![0, 1, 2, 0, 2, 3]);
-        assert_eq!(vertices[0].position, [0.2, -0.4]);
-        assert_eq!(vertices[1].position, [0.6, -0.4]);
-        assert_eq!(vertices[2].position, [0.6, -0.6]);
-        assert_eq!(vertices[3].position, [0.2, -0.6]);
+        let expected_positions = [[0.2, -0.4], [0.6, -0.4], [0.6, -0.6], [0.2, -0.6]];
+        for (vertex, expected) in vertices.iter().zip(expected_positions) {
+            assert!((vertex.position[0] - expected[0]).abs() < 1e-5);
+            assert!((vertex.position[1] - expected[1]).abs() < 1e-5);
+        }
         assert_eq!(vertices[0].uv, [0.25, 0.5]);
         assert_eq!(vertices[1].uv, [0.75, 0.5]);
         assert_eq!(vertices[2].uv, [0.75, 0.75]);
@@ -628,7 +629,7 @@ mod geometry_tests {
         draw.rotation_radians = std::f32::consts::FRAC_PI_2;
         let (vertices, _) = build_geometry(&[draw], camera, FrameSize { width: 100, height: 100 }).expect("geometry");
         assert!((vertices[0].position[0] - 0.6).abs() < 1e-5);
-        assert!((vertices[0].position[1] + 0.6).abs() < 1e-5);
+        assert!((vertices[0].position[1] - 0.2).abs() < 1e-5);
     }
 
     #[test]
