@@ -2,7 +2,10 @@
 
 pub mod layout;
 
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use krust_core::EntityId;
 use krust_math::Vec2;
