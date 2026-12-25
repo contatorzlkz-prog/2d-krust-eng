@@ -208,7 +208,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn stale_socket_is_removed_before_rebinding() {
         let path = socket_path();
         let listener = UnixListener::bind(&path).expect("bind stale socket");
@@ -223,14 +222,17 @@ mod tests {
         let path = socket_path();
         fs::write(&path, b"keep").expect("create regular file");
         assert_eq!(
-            prepare_socket_path(&path).expect_err("reject regular file").kind(),
+            prepare_socket_path(&path)
+                .expect_err("reject regular file")
+                .kind(),
             io::ErrorKind::AddrInUse
         );
         assert_eq!(fs::read(&path).expect("read preserved file"), b"keep");
         fs::remove_file(path).expect("remove fixture");
     }
 
-        fn stream_handler_rejects_extra_frames() {
+    #[test]
+    fn stream_handler_rejects_extra_frames() {
         let (mut writer, mut reader) = UnixStream::pair().expect("socket pair");
         let mut frame = encode_frame(&request()).expect("encode request");
         frame.extend_from_slice(&encode_frame(&request()).expect("encode second request"));
