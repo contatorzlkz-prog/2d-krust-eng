@@ -205,9 +205,7 @@ impl RuntimeSession {
         renderer
             .submit(&batches)
             .map_err(RuntimeRenderError::Renderer)?;
-        renderer
-            .end_frame()
-            .map_err(RuntimeRenderError::Renderer)
+        renderer.end_frame().map_err(RuntimeRenderError::Renderer)
     }
 
     pub fn play(&mut self, edit_scene: &Scene) -> Result<(), RuntimeError> {
@@ -334,7 +332,10 @@ mod tests {
 
         runtime
             .render(
-                FrameSize { width: 320, height: 180 },
+                FrameSize {
+                    width: 320,
+                    height: 180,
+                },
                 &bindings,
                 &mut renderer,
             )
@@ -401,9 +402,7 @@ mod tests {
             .expect("advance");
         assert_eq!(result.fixed_steps, 8);
         assert!(result.dropped_time > 0.0);
-        assert!(
-            result.interpolation_alpha >= 0.0 && result.interpolation_alpha < 1.0
-        );
+        assert!(result.interpolation_alpha >= 0.0 && result.interpolation_alpha < 1.0);
     }
 
     #[test]
