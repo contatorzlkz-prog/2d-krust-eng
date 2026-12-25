@@ -3,17 +3,24 @@
 pub mod layout;
 
 use std::{
-    sync::Arc,
+    sync::{
+        mpsc::{sync_channel, SyncSender},
+        Arc,
+    },
+    thread,
     time::{Duration, Instant},
 };
 
-use krust_core::EntityId;
+use krust_core::{EntityId, SceneCommand};
+use krust_ipc::{
+    EditorRequest, EditorResponse, RequestEnvelope, SceneMutation, PROTOCOL_VERSION,
+};
 use krust_math::Vec2;
 use krust_render::{Camera2D, FrameSize, Renderer, WgpuRenderer};
 use krust_runtime::{build_scene_batches, GameLogic, InputState, Key};
 use winit::{
     event::{ElementState, Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop},
+    event_loop::{ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{KeyCode, PhysicalKey},
     window::WindowBuilder,
 };
@@ -22,7 +29,7 @@ use crate::layout::{EditorDocument, EditorLayout};
 
 /// Opens the native editor. The edit scene and Play runtime remain isolated.
 pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
-    let event_loop = EventLoop::new()?;
+    let event_loop = EventLoop::<EditorUserEvent>::with_user_event().build()?;
     let window = Arc::new(
         WindowBuilder::new()
             .with_title("Krust Engine 2D")
@@ -41,6 +48,9 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
         surface,
         initial_size,
     ))?;
+
+    let proxy = event_loop.create_proxy();
+    start_ipc_server(proxy)?;
 
     let egui_context = egui::Context::default();
     configure_theme(&egui_context);
@@ -68,6 +78,11 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
         });
 
         match event {
+            Event::UserEvent(EditorUserEvent::Ipc { request, reply }) => {
+                let response = handle_ipc_request(&mut document, request.request);
+                let _ = reply.send(response);
+                window.request_redraw();
+            }
             Event::WindowEvent { window_id, event } if window_id == window.id() => {
                 let response = egui_state.on_window_event(&window, &event);
                 if response.repaint {
@@ -231,6 +246,145 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
     })?;
 
     Ok(())
+}
+
+enum EditorUserEvent {
+    Ipc {
+        request: RequestEnvelope,
+        reply: SyncSender<EditorResponse>,
+    },
+}
+
+fn start_ipc_server(
+    proxy: EventLoopProxy<EditorUserEvent>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let state_dir = std::env::current_dir()?.join(".krust");
+    std::fs::create_dir_all(&state_dir)?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700))?;
+        let socket_path = state_dir.join("editor.sock");
+        thread::Builder::new()
+            .name("krust-ipc-unix".to_owned())
+            .spawn(move || {
+                let result = krust_ipc::transport::serve_unix(&socket_path, move |request| {
+                    forward_ipc_request(&proxy, request)
+                });
+                if let Err(error) = result {
+                    eprintln!("Krust IPC server stopped: {error}");
+                }
+            })?;
+    }
+
+    #[cfg(windows)]
+    {
+        thread::Builder::new()
+            .name("krust-ipc-windows".to_owned())
+            .spawn(move || {
+                let result = krust_ipc::transport::serve_named_pipe(
+                    "krust-editor",
+                    move |request| forward_ipc_request(&proxy, request),
+                );
+                if let Err(error) = result {
+                    eprintln!("Krust IPC server stopped: {error}");
+                }
+            })?;
+    }
+
+    Ok(())
+}
+
+fn forward_ipc_request(
+    proxy: &EventLoopProxy<EditorUserEvent>,
+    request: RequestEnvelope,
+) -> EditorResponse {
+    let (reply, response) = sync_channel(1);
+    if proxy
+        .send_event(EditorUserEvent::Ipc { request, reply })
+        .is_err()
+    {
+        return ipc_error("editor_unavailable", "editor event loop is unavailable");
+    }
+    response
+        .recv()
+        .unwrap_or_else(|_| ipc_error("editor_unavailable", "editor did not answer the IPC request"))
+}
+
+fn handle_ipc_request(
+    document: &mut EditorDocument,
+    request: EditorRequest,
+) -> EditorResponse {
+    match request {
+        EditorRequest::GetStatus => EditorResponse::Status {
+            is_running: document.runtime.is_running(),
+            entity_count: document.scene.len(),
+            can_undo: document.history.can_undo(),
+            can_redo: document.history.can_redo(),
+        },
+        EditorRequest::ApplyMutation { mutation } => {
+            let command = match mutation {
+                SceneMutation::CreateEntity { name } => SceneCommand::CreateEntity { name },
+                SceneMutation::DeleteEntity { id } => SceneCommand::DeleteEntity { id },
+                SceneMutation::SetName { id, name } => SceneCommand::SetName { id, name },
+                SceneMutation::SetTransform { id, transform } => {
+                    SceneCommand::SetTransform { id, transform }
+                }
+            };
+            let created = matches!(command, SceneCommand::CreateEntity { .. });
+            let deleted = match &command {
+                SceneCommand::DeleteEntity { id } => Some(*id),
+                _ => None,
+            };
+            match document.history.execute(&mut document.scene, command) {
+                Ok(()) => {
+                    if created {
+                        document.selected =
+                            document.scene.entities().last().map(|entity| entity.id);
+                    } else if deleted == document.selected {
+                        document.selected = None;
+                    }
+                    EditorResponse::Applied
+                }
+                Err(error) => ipc_error("mutation_rejected", &error.to_string()),
+            }
+        }
+        EditorRequest::Undo => {
+            let changed = document.history.can_undo();
+            document.undo();
+            EditorResponse::HistoryChanged { changed }
+        }
+        EditorRequest::Redo => {
+            let changed = document.history.can_redo();
+            document.redo();
+            EditorResponse::HistoryChanged { changed }
+        }
+        EditorRequest::Play => match document.play() {
+            Ok(()) => EditorResponse::Applied,
+            Err(error) => ipc_error("runtime_start_failed", &error.to_string()),
+        },
+        EditorRequest::Stop => {
+            document.stop();
+            EditorResponse::Applied
+        }
+        EditorRequest::CreateCheckpoint => ipc_error(
+            "not_implemented",
+            "checkpoint creation is not available in this editor build",
+        ),
+        EditorRequest::CaptureViewport { .. } => ipc_error(
+            "not_implemented",
+            "viewport capture is not available through IPC yet",
+        ),
+    }
+}
+
+fn ipc_error(code: &str, message: &str) -> EditorResponse {
+    EditorResponse::Error {
+        code: code.to_owned(),
+        message: message.to_owned(),
+    }
 }
 
 struct EditorMovement;
