@@ -3,7 +3,9 @@
 use egui::{Id, Sense, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
 use krust_core::{EntityId, Scene};
-use krust_math::Vec2;
+use krust_math::{Rect, Vec2};
+use krust_render::Color;
+use krust_runtime::SpriteBinding;
 use krust_runtime::RuntimeSession;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -66,6 +68,30 @@ impl EditorDocument {
         if let Some(id) = self.selected.take() {
             self.scene.remove_entity(id);
         }
+    }
+}
+
+
+/// Supplies the editor's temporary solid-color sprite visual for a scene node.
+/// The white fallback texture (ID 0) is tinted by the renderer.
+pub fn sprite_binding(entity: EntityId) -> SpriteBinding {
+    const PALETTE: [[f32; 3]; 6] = [
+        [0.25, 0.68, 0.82],
+        [0.82, 0.55, 0.28],
+        [0.43, 0.72, 0.48],
+        [0.65, 0.52, 0.82],
+        [0.82, 0.42, 0.46],
+        [0.72, 0.74, 0.78],
+    ];
+    let color = PALETTE[(entity.0.saturating_sub(1) as usize) % PALETTE.len()];
+    SpriteBinding {
+        entity,
+        texture: 0,
+        size: Vec2::new(64.0, 64.0),
+        source: Rect::new(Vec2::ZERO, Vec2::ONE),
+        tint: Color { r: color[0], g: color[1], b: color[2], a: 1.0 },
+        layer: 0,
+        z_index: 0,
     }
 }
 
