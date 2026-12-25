@@ -689,9 +689,12 @@ impl KrustMcp {
         &self,
         Parameters(params): Parameters<CheckpointIdParams>,
     ) -> String {
-        encode(self.project.editor_request(EditorRequest::RestoreCheckpoint {
-            checkpoint_id: params.checkpoint_id,
-        }))
+        encode(
+            self.project
+                .editor_request(EditorRequest::RestoreCheckpoint {
+                    checkpoint_id: params.checkpoint_id,
+                }),
+        )
     }
 
     #[tool(description = "Inicia o runtime Play da cena aberta no editor.")]
