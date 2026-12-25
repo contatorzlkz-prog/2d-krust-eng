@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/krust-math", "crates/krust-core", "crates/krust-assets", "crates/krust-render", "crates/krust-runtime", "crates/krust-editor", "crates/krust-mcp"]
+members = ["crates/krust-math", "crates/krust-core", "crates/krust-assets", "crates/krust-render", "crates/krust-runtime", "crates/krust-editor", "crates/krust-mcp", "crates/krust-ipc"]
 
 [workspace.package]
 edition = "2021"
