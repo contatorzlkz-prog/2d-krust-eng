@@ -2,7 +2,7 @@
 
 Engine 2D em Rust, nativa, leve e orientada a ferramentas para criação de jogos com suporte MCP local.
 
-> Estado: base M0/M1 em andamento; pipeline de assets M2 implementado; pipeline de preparação de render M3 parcial. Consulte o roadmap para o estado exato.
+> Estado: base M0/M1 em andamento; pipeline de assets M2 implementado; pipeline de render M3 com backend wgpu offscreen e captura RGBA8; validação em CI/GPU pendente. Consulte o roadmap para o estado exato.
 
 ## Comece por aqui
 
