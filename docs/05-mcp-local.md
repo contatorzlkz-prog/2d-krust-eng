@@ -29,7 +29,7 @@ O diretório informado deve conter `krust.toml`. Se nenhum argumento for passado
 As respostas são JSON em conteúdo textual MCP. O handshake, a negociação de protocolo e `tools/list` são gerenciados pelo SDK `rmcp`. O servidor não executa scripts, não compila, não inicia o jogo e não altera arquivos. Diagnósticos atuais são verificações estruturais básicas, não substituem compilação ou validação completa.
 
 ## Contrato IPC (fundação M7)
-A crate `krust-ipc` define envelopes JSON versionados, IDs de correlação, requests/responses tipados e framing newline-delimited. O contrato limita cada frame a 1 MiB e rejeita dimensões de captura nulas ou acima de 4096 px. Ele não implementa transporte nem autenticação: a camada futura deve usar named pipes no Windows e Unix sockets no Linux, com permissões restritas ao usuário local. Nenhum listener TCP será aberto.
+A crate `krust-ipc` define envelopes JSON versionados, IDs de correlação, requests/responses tipados e framing newline-delimited. O contrato limita cada frame a 1 MiB e rejeita dimensões de captura nulas ou acima de 4096 px. O transporte Unix inicial usa socket local com permissões 0600, uma requisição por conexão, limite de leitura e correlação de resposta. Caminhos já existentes nunca são removidos automaticamente. O transporte Windows por named pipe com DACL restrita e rejeição de clientes remotos ainda está pendente; não considerar a ponte multiplataforma pronta. Nenhum listener TCP será aberto.
 
 ## Limites e segurança
 - Somente stdio para MCP; nenhum listener TCP.
@@ -42,4 +42,4 @@ A crate `krust-ipc` define envelopes JSON versionados, IDs de correlação, requ
 - Sem shell arbitrário, execução de código ou ferramentas de escrita no servidor MCP atual.
 
 ## Próximas etapas
-M7 adicionará o transporte IPC local protegido, checkpoints, operações tipadas de escrita/execução/captura e testes ponta a ponta.
+M7 ainda precisa do named pipe Windows com ACL explícita, integração do socket/pipe ao processo MCP e ao editor, checkpoints, operações tipadas efetivas de escrita/execução/captura e testes ponta a ponta. O transporte Unix atual é apenas a camada de conexão e framing; não altera cenas por conta própria.
