@@ -86,18 +86,33 @@ impl EditorDocument {
         }
     }
 
-    pub fn undo(&mut self) {
-        if self.history.undo(&mut self.scene).unwrap_or(false)
-            && self
-                .selected
-                .is_some_and(|id| self.scene.entity(id).is_none())
+    fn sync_selection_after_history_change(&mut self, previous_ids: &[EntityId]) {
+        if let Some(restored) = self
+            .scene
+            .entities()
+            .find(|entity| !previous_ids.contains(&entity.id))
+        {
+            self.selected = Some(restored.id);
+        } else if self
+            .selected
+            .is_some_and(|id| self.scene.entity(id).is_none())
         {
             self.selected = None;
         }
     }
 
+    pub fn undo(&mut self) {
+        let previous_ids: Vec<EntityId> = self.scene.entities().map(|entity| entity.id).collect();
+        if self.history.undo(&mut self.scene).unwrap_or(false) {
+            self.sync_selection_after_history_change(&previous_ids);
+        }
+    }
+
     pub fn redo(&mut self) {
-        let _ = self.history.redo(&mut self.scene);
+        let previous_ids: Vec<EntityId> = self.scene.entities().map(|entity| entity.id).collect();
+        if self.history.redo(&mut self.scene).unwrap_or(false) {
+            self.sync_selection_after_history_change(&previous_ids);
+        }
     }
 }
 
@@ -373,6 +388,29 @@ mod tests {
         document.delete_selected();
         assert_eq!(document.scene.len(), 1);
         assert!(document.scene.entity(selected).is_none());
+    }
+
+    #[test]
+    fn undo_and_redo_keep_selection_in_sync_with_entity_changes() {
+        let mut document = EditorDocument::default();
+        let original = document.selected.expect("default entity selected");
+
+        document.delete_selected();
+        assert!(document.selected.is_none());
+        document.undo();
+        assert_eq!(document.selected, Some(original));
+
+        document.redo();
+        assert!(document.selected.is_none());
+        document.undo();
+        assert_eq!(document.selected, Some(original));
+
+        document.create_entity();
+        let created = document.selected.expect("created entity selected");
+        document.undo();
+        assert!(document.selected.is_none());
+        document.redo();
+        assert_eq!(document.selected, Some(created));
     }
 
     #[test]
