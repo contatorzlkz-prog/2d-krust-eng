@@ -28,7 +28,7 @@ impl EditorTab {
 }
 
 /// Mutable document state shared by the editor panels and runtime.
-struct EditorCheckpoint {
+pub(super) struct EditorCheckpoint {
     id: String,
     scene: Scene,
     history: SceneHistory,
