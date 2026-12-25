@@ -16,9 +16,8 @@ use std::path::Path;
 
 /// Binds a user-private Unix socket and serves one request per connection.
 ///
-/// Existing paths are never removed automatically: callers must not unlink a
-/// path they have not verified they own. The socket remains at `path` when
-/// this function returns due to an I/O error.
+/// A verified stale socket may be removed before binding. Non-socket paths,
+/// active sockets, and paths that change during verification are preserved.
 pub fn serve_unix<F>(path: &Path, mut handler: F) -> io::Result<()>
 where
     F: FnMut(RequestEnvelope) -> EditorResponse,
