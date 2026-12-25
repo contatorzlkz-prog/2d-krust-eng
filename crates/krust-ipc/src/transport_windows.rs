@@ -155,7 +155,7 @@ fn normalize_pipe_name(name: &str) -> io::Result<String> {
     let suffix = name.strip_prefix(r"\\.\pipe\").unwrap_or(name);
     if suffix.is_empty()
         || suffix.len() > 180
-        || suffix.contains(['\\', '/', ':'])
+        || suffix.chars().any(|character| matches!(character, '\\' | '/' | ':'))
         || suffix == "."
         || suffix == ".."
     {
@@ -178,19 +178,42 @@ fn read_request(stream: &mut File) -> io::Result<RequestEnvelope> {
 
 fn read_bounded_frame(reader: &mut impl Read) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    reader
-        .take((MAX_FRAME_BYTES + 2) as u64)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > MAX_FRAME_BYTES + 1
-        || !bytes.ends_with(b"\n")
-        || bytes[..bytes.len().saturating_sub(1)].contains(&b'\n')
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "IPC connection must contain exactly one bounded newline-delimited frame",
-        ));
+    let mut chunk = [0_u8; 4096];
+
+    loop {
+        let count = reader.read(&mut chunk)?;
+        if count == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "IPC connection closed before the frame terminator",
+            ));
+        }
+
+        if let Some(newline) = chunk[..count].iter().position(|byte| *byte == b'\\n') {
+            if newline + 1 != count {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "IPC connection contains trailing data after its frame",
+                ));
+            }
+            if bytes.len() + newline > MAX_FRAME_BYTES {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "IPC frame exceeds the size limit",
+                ));
+            }
+            bytes.extend_from_slice(&chunk[..=newline]);
+            return Ok(bytes);
+        }
+
+        if bytes.len() + count > MAX_FRAME_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "IPC frame exceeds the size limit",
+            ));
+        }
+        bytes.extend_from_slice(&chunk[..count]);
     }
-    Ok(bytes)
 }
 
 fn frame_io_error(error: FrameError) -> io::Error {
