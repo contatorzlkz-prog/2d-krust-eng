@@ -43,8 +43,8 @@ pub struct EditorDocument {
     pub camera_position: Vec2,
     pub camera_zoom: f32,
     pub viewport_rect: Option<egui::Rect>,
-    checkpoints: VecDeque<EditorCheckpoint>,
-    next_checkpoint_id: u64,
+    pub(super) checkpoints: VecDeque<EditorCheckpoint>,
+    pub(super) next_checkpoint_id: u64,
 }
 
 impl Default for EditorDocument {
