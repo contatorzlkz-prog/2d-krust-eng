@@ -785,6 +785,52 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn editor_request_completes_a_correlated_unix_ipc_exchange() {
+        use std::io::{Read, Write};
+        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::net::UnixListener;
+
+        let root = temporary_project();
+        let state_dir = root.join(".krust");
+        fs::create_dir(&state_dir).expect("create IPC directory");
+        fs::set_permissions(&state_dir, fs::Permissions::from_mode(0o700))
+            .expect("restrict IPC directory");
+        let socket = state_dir.join("editor.sock");
+        let listener = UnixListener::bind(&socket).expect("bind mock editor endpoint");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept MCP client");
+            let mut frame = Vec::new();
+            stream.read_to_end(&mut frame).expect("read MCP request");
+            let request: RequestEnvelope =
+                krust_ipc::decode_frame(&frame).expect("decode MCP request");
+            assert_eq!(request.request, EditorRequest::GetStatus);
+            let response = ResponseEnvelope {
+                protocol_version: PROTOCOL_VERSION,
+                request_id: request.request_id,
+                response: EditorResponse::Status {
+                    is_running: true,
+                    entity_count: 3,
+                    can_undo: true,
+                    can_redo: false,
+                },
+            };
+            let encoded = krust_ipc::encode_frame(&response).expect("encode editor response");
+            stream.write_all(&encoded).expect("write editor response");
+        });
+
+        let project = ProjectContext::open(&root).expect("open project");
+        let result = project.editor_request(EditorRequest::GetStatus);
+        server.join().expect("mock editor thread");
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["is_running"], true);
+        assert_eq!(result["entity_count"], 3);
+        assert_eq!(result["can_undo"], true);
+        assert_eq!(result["can_redo"], false);
+        fs::remove_dir_all(root).expect("remove fixture");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn editor_request_reports_missing_local_endpoint() {
         let root = temporary_project();
         let project = ProjectContext::open(&root).expect("open project");
