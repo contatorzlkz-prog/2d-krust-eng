@@ -140,10 +140,7 @@ impl SceneCommand {
                     .entity_mut(id)
                     .ok_or(SceneCommandError::EntityNotFound(id))?;
                 let previous = std::mem::replace(&mut entity.name, name);
-                Ok(Self::SetName {
-                    id,
-                    name: previous,
-                })
+                Ok(Self::SetName { id, name: previous })
             }
             Self::SetTransform { id, transform } => {
                 if !transform_is_finite(transform) {
@@ -162,9 +159,7 @@ impl SceneCommand {
                 if scene.entities.contains_key(&entity.id) {
                     return Err(SceneCommandError::EntityAlreadyExists(entity.id));
                 }
-                scene.next_entity_id = scene
-                    .next_entity_id
-                    .max(entity.id.0.saturating_add(1));
+                scene.next_entity_id = scene.next_entity_id.max(entity.id.0.saturating_add(1));
                 let id = entity.id;
                 scene.entities.insert(id, entity);
                 Ok(Self::DeleteEntity { id })
@@ -362,7 +357,10 @@ mod tests {
         assert!(history.undo(&mut scene).expect("undo succeeds"));
         assert!(scene.is_empty());
         assert!(history.redo(&mut scene).expect("redo succeeds"));
-        assert_eq!(scene.entity(EntityId(1)).map(|entity| entity.name.as_str()), Some("Player"));
+        assert_eq!(
+            scene.entity(EntityId(1)).map(|entity| entity.name.as_str()),
+            Some("Player")
+        );
     }
 
     #[test]
@@ -389,7 +387,10 @@ mod tests {
             )
             .expect("second edit succeeds");
         history.undo(&mut scene).expect("undo succeeds");
-        assert_eq!(scene.entity(id).map(|entity| entity.name.as_str()), Some("Sprite"));
+        assert_eq!(
+            scene.entity(id).map(|entity| entity.name.as_str()),
+            Some("Sprite")
+        );
     }
 
     #[test]
@@ -408,6 +409,9 @@ mod tests {
             },
         );
         assert_eq!(result, Err(SceneCommandError::InvalidTransform));
-        assert_eq!(scene.entity(id).expect("entity exists").transform, Transform2::default());
+        assert_eq!(
+            scene.entity(id).expect("entity exists").transform,
+            Transform2::default()
+        );
     }
 }
