@@ -124,7 +124,9 @@ impl AssetRecipe {
         if self.frame.width == 0 || self.frame.height == 0 {
             return Err(RecipeError::InvalidFrame);
         }
-        if canvas.width % self.frame.width != 0 || canvas.height % self.frame.height != 0 {
+        if !canvas.width.is_multiple_of(self.frame.width)
+            || !canvas.height.is_multiple_of(self.frame.height)
+        {
             return Err(RecipeError::FrameDoesNotDivideCanvas);
         }
         let columns = canvas.width / self.frame.width;
