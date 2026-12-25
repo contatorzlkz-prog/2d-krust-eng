@@ -88,9 +88,7 @@ impl EditorDocument {
 
     pub fn undo(&mut self) {
         if self.history.undo(&mut self.scene).unwrap_or(false)
-            && self
-                .selected
-                .is_some_and(|id| self.scene.entity(id).is_none())
+            && self.selected.is_some_and(|id| self.scene.entity(id).is_none())
         {
             self.selected = None;
         }
@@ -315,10 +313,10 @@ impl EditorTabViewer<'_> {
         let mut name = entity.name;
         ui.label("Nome");
         if ui.text_edit_singleline(&mut name).changed() {
-            let _ = self
-                .document
-                .history
-                .execute(&mut self.document.scene, SceneCommand::SetName { id, name });
+            let _ = self.document.history.execute(
+                &mut self.document.scene,
+                SceneCommand::SetName { id, name },
+            );
         }
         ui.add_space(8.0);
         ui.strong("Transform");
