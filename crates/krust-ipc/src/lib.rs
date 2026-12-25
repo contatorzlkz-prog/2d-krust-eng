@@ -33,6 +33,7 @@ pub enum EditorRequest {
     Play,
     Stop,
     CreateCheckpoint,
+    RestoreCheckpoint { checkpoint_id: String },
     CaptureViewport { max_width: u32, max_height: u32 },
 }
 
@@ -68,6 +69,7 @@ pub enum EditorResponse {
     CheckpointCreated {
         checkpoint_id: String,
     },
+    CheckpointRestored,
     ViewportCaptured {
         width: u32,
         height: u32,
@@ -112,6 +114,11 @@ pub fn validate_request(envelope: &RequestEnvelope) -> Result<(), FrameError> {
             max_width,
             max_height,
         } if *max_width > 4096 || *max_height > 4096 => Err(FrameError::InvalidDimensions),
+        EditorRequest::RestoreCheckpoint { checkpoint_id }
+            if checkpoint_id.is_empty() || checkpoint_id.len() > 64 =>
+        {
+            Err(FrameError::InvalidCheckpointId)
+        }
         _ => Ok(()),
     }
 }
@@ -122,6 +129,7 @@ pub enum FrameError {
     TooLarge,
     UnsupportedVersion(u16),
     InvalidDimensions,
+    InvalidCheckpointId,
 }
 
 impl std::fmt::Display for FrameError {
