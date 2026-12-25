@@ -14,39 +14,65 @@ impl Vec2 {
     pub const ZERO: Self = Self { x: 0.0, y: 0.0 };
     pub const ONE: Self = Self { x: 1.0, y: 1.0 };
 
-    pub const fn new(x: f32, y: f32) -> Self { Self { x, y } }
-    pub fn length_squared(self) -> f32 { self.x * self.x + self.y * self.y }
-    pub fn length(self) -> f32 { self.length_squared().sqrt() }
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+    pub fn length_squared(self) -> f32 {
+        self.x * self.x + self.y * self.y
+    }
+    pub fn length(self) -> f32 {
+        self.length_squared().sqrt()
+    }
 
     pub fn normalized(self) -> Self {
         let length = self.length();
-        if length > f32::EPSILON { self / length } else { Self::ZERO }
+        if length > f32::EPSILON {
+            self / length
+        } else {
+            Self::ZERO
+        }
     }
 
-    pub fn is_finite(self) -> bool { self.x.is_finite() && self.y.is_finite() }
+    pub fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite()
+    }
 }
 
 impl Add for Vec2 {
     type Output = Self;
-    fn add(self, rhs: Self) -> Self::Output { Self::new(self.x + rhs.x, self.y + rhs.y) }
+    fn add(self, rhs: Self) -> Self::Output {
+        Self::new(self.x + rhs.x, self.y + rhs.y)
+    }
 }
 impl AddAssign for Vec2 {
-    fn add_assign(&mut self, rhs: Self) { self.x += rhs.x; self.y += rhs.y; }
+    fn add_assign(&mut self, rhs: Self) {
+        self.x += rhs.x;
+        self.y += rhs.y;
+    }
 }
 impl Sub for Vec2 {
     type Output = Self;
-    fn sub(self, rhs: Self) -> Self::Output { Self::new(self.x - rhs.x, self.y - rhs.y) }
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self::new(self.x - rhs.x, self.y - rhs.y)
+    }
 }
 impl SubAssign for Vec2 {
-    fn sub_assign(&mut self, rhs: Self) { self.x -= rhs.x; self.y -= rhs.y; }
+    fn sub_assign(&mut self, rhs: Self) {
+        self.x -= rhs.x;
+        self.y -= rhs.y;
+    }
 }
 impl Mul<f32> for Vec2 {
     type Output = Self;
-    fn mul(self, rhs: f32) -> Self::Output { Self::new(self.x * rhs, self.y * rhs) }
+    fn mul(self, rhs: f32) -> Self::Output {
+        Self::new(self.x * rhs, self.y * rhs)
+    }
 }
 impl Div<f32> for Vec2 {
     type Output = Self;
-    fn div(self, rhs: f32) -> Self::Output { Self::new(self.x / rhs, self.y / rhs) }
+    fn div(self, rhs: f32) -> Self::Output {
+        Self::new(self.x / rhs, self.y / rhs)
+    }
 }
 
 /// Axis-aligned rectangle represented by its minimum corner and size.
@@ -57,20 +83,25 @@ pub struct Rect {
 }
 
 impl Rect {
-    pub const fn new(min: Vec2, size: Vec2) -> Self { Self { min, size } }
-    pub fn max(self) -> Vec2 { self.min + self.size }
+    pub const fn new(min: Vec2, size: Vec2) -> Self {
+        Self { min, size }
+    }
+    pub fn max(self) -> Vec2 {
+        self.min + self.size
+    }
 
     pub fn contains(self, point: Vec2) -> bool {
         let max = self.max();
-        point.x >= self.min.x && point.y >= self.min.y
-            && point.x <= max.x && point.y <= max.y
+        point.x >= self.min.x && point.y >= self.min.y && point.x <= max.x && point.y <= max.y
     }
 
     pub fn intersects(self, other: Self) -> bool {
         let a_max = self.max();
         let b_max = other.max();
-        self.min.x <= b_max.x && a_max.x >= other.min.x
-            && self.min.y <= b_max.y && a_max.y >= other.min.y
+        self.min.x <= b_max.x
+            && a_max.x >= other.min.x
+            && self.min.y <= b_max.y
+            && a_max.y >= other.min.y
     }
 }
 

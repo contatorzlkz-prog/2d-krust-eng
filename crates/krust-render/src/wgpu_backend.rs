@@ -181,14 +181,18 @@ impl WgpuRenderer {
         pixels: &[u8],
     ) -> Result<(), RenderError> {
         if width == 0 || height == 0 {
-            return Err(RenderError::Backend("texture dimensions must be positive".into()));
+            return Err(RenderError::Backend(
+                "texture dimensions must be positive".into(),
+            ));
         }
         let expected = u64::from(width)
             .checked_mul(u64::from(height))
             .and_then(|value| value.checked_mul(4))
             .ok_or_else(|| RenderError::Backend("texture dimensions overflow".into()))?;
         if expected > MAX_CAPTURE_BYTES || pixels.len() as u64 != expected {
-            return Err(RenderError::Backend("invalid RGBA8 texture byte length".into()));
+            return Err(RenderError::Backend(
+                "invalid RGBA8 texture byte length".into(),
+            ));
         }
 
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -239,16 +243,21 @@ impl WgpuRenderer {
                 },
             ],
         });
-        self.textures.insert(id, GpuTexture {
-            _texture: texture,
-            bind_group,
-        });
+        self.textures.insert(
+            id,
+            GpuTexture {
+                _texture: texture,
+                bind_group,
+            },
+        );
         Ok(())
     }
 
     pub fn capture_rgba8(&self) -> Result<CapturedFrame, RenderError> {
         if !self.rendered {
-            return Err(RenderError::Backend("no rendered frame is available".into()));
+            return Err(RenderError::Backend(
+                "no rendered frame is available".into(),
+            ));
         }
         let unpadded_bytes_per_row = self.size.width * 4;
         let alignment = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -269,9 +278,11 @@ impl WgpuRenderer {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Krust viewport capture encoder"),
-        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Krust viewport capture encoder"),
+            });
         encoder.copy_texture_to_buffer(
             wgpu::ImageCopyTexture {
                 texture: &self.target,
@@ -307,15 +318,14 @@ impl WgpuRenderer {
             .map_err(|error| RenderError::Backend(error.to_string()))?;
 
         let mapped = slice.get_mapped_range();
-        let mut pixels = vec![0; (u64::from(unpadded_bytes_per_row)
-            * u64::from(self.size.height)) as usize];
+        let mut pixels =
+            vec![0; (u64::from(unpadded_bytes_per_row) * u64::from(self.size.height)) as usize];
         for row in 0..self.size.height as usize {
             let source_start = row * padded_bytes_per_row as usize;
             let target_start = row * unpadded_bytes_per_row as usize;
-            pixels[target_start..target_start + unpadded_bytes_per_row as usize]
-                .copy_from_slice(
-                    &mapped[source_start..source_start + unpadded_bytes_per_row as usize],
-                );
+            pixels[target_start..target_start + unpadded_bytes_per_row as usize].copy_from_slice(
+                &mapped[source_start..source_start + unpadded_bytes_per_row as usize],
+            );
         }
         drop(mapped);
         buffer.unmap();
@@ -351,26 +361,33 @@ impl WgpuRenderer {
             if indices.is_empty() {
                 continue;
             }
-            let vertex_buffer =
-                self.device
-                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("Krust sprite vertices"),
-                        contents: bytemuck::cast_slice(&vertices),
-                        usage: wgpu::BufferUsages::VERTEX,
-                    });
-            let index_buffer =
-                self.device
-                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("Krust sprite indices"),
-                        contents: bytemuck::cast_slice(&indices),
-                        usage: wgpu::BufferUsages::INDEX,
-                    });
-            draw_calls.push((batch.texture, vertex_buffer, index_buffer, indices.len() as u32));
+            let vertex_buffer = self
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Krust sprite vertices"),
+                    contents: bytemuck::cast_slice(&vertices),
+                    usage: wgpu::BufferUsages::VERTEX,
+                });
+            let index_buffer = self
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Krust sprite indices"),
+                    contents: bytemuck::cast_slice(&indices),
+                    usage: wgpu::BufferUsages::INDEX,
+                });
+            draw_calls.push((
+                batch.texture,
+                vertex_buffer,
+                index_buffer,
+                indices.len() as u32,
+            ));
         }
 
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Krust 2D frame encoder"),
-        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Krust 2D frame encoder"),
+            });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Krust 2D sprite pass"),
@@ -443,10 +460,7 @@ fn validate_size(size: FrameSize) -> Result<(), RenderError> {
     Ok(())
 }
 
-fn create_target(
-    device: &wgpu::Device,
-    size: FrameSize,
-) -> (wgpu::Texture, wgpu::TextureView) {
+fn create_target(device: &wgpu::Device, size: FrameSize) -> (wgpu::Texture, wgpu::TextureView) {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Krust offscreen viewport"),
         size: wgpu::Extent3d {
@@ -483,7 +497,9 @@ fn build_geometry(
             || !sprite.tint.b.is_finite()
             || !sprite.tint.a.is_finite()
         {
-            return Err(RenderError::Backend("sprite contains non-finite values".into()));
+            return Err(RenderError::Backend(
+                "sprite contains non-finite values".into(),
+            ));
         }
         if sprite.size.x <= 0.0 || sprite.size.y <= 0.0 {
             continue;
@@ -501,12 +517,18 @@ fn build_geometry(
         ];
         let uvs = [
             sprite.source.min,
-            Vec2::new(sprite.source.min.x + sprite.source.size.x, sprite.source.min.y),
+            Vec2::new(
+                sprite.source.min.x + sprite.source.size.x,
+                sprite.source.min.y,
+            ),
             Vec2::new(
                 sprite.source.min.x + sprite.source.size.x,
                 sprite.source.min.y + sprite.source.size.y,
             ),
-            Vec2::new(sprite.source.min.x, sprite.source.min.y + sprite.source.size.y),
+            Vec2::new(
+                sprite.source.min.x,
+                sprite.source.min.y + sprite.source.size.y,
+            ),
         ];
         let center = sprite.position + half;
         for (corner, uv) in corners.into_iter().zip(uvs) {

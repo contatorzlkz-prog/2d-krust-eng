@@ -154,9 +154,7 @@ impl Renderer for NullRenderer {
 
     fn submit(&mut self, batches: &[RenderBatch]) -> Result<(), RenderError> {
         if self.frame_size.is_none() {
-            return Err(RenderError::Backend(
-                "begin_frame was not called".into(),
-            ));
+            return Err(RenderError::Backend("begin_frame was not called".into()));
         }
         self.last_batches.extend_from_slice(batches);
         Ok(())
@@ -164,9 +162,7 @@ impl Renderer for NullRenderer {
 
     fn end_frame(&mut self) -> Result<(), RenderError> {
         if self.frame_size.is_none() {
-            return Err(RenderError::Backend(
-                "begin_frame was not called".into(),
-            ));
+            return Err(RenderError::Backend("begin_frame was not called".into()));
         }
         self.frame_count = self.frame_count.saturating_add(1);
         self.frame_size = None;

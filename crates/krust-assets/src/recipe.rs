@@ -3,19 +3,32 @@ use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum FilterMode { Nearest, Linear }
+pub enum FilterMode {
+    Nearest,
+    Linear,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Origin { TopLeft, Center, BottomCenter }
+pub enum Origin {
+    TopLeft,
+    Center,
+    BottomCenter,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Size2 { pub width: u32, pub height: u32 }
+pub struct Size2 {
+    pub width: u32,
+    pub height: u32,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct FrameSize { pub width: u32, pub height: u32 }
+pub struct FrameSize {
+    pub width: u32,
+    pub height: u32,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -64,15 +77,24 @@ impl std::fmt::Display for RecipeError {
         match self {
             Self::UnsupportedSchema(v) => write!(f, "unsupported asset schema: {v}"),
             Self::EmptyName => write!(f, "asset name cannot be empty"),
-            Self::InvalidCanvas => write!(f, "canvas dimensions must be positive and within limits"),
+            Self::InvalidCanvas => {
+                write!(f, "canvas dimensions must be positive and within limits")
+            }
             Self::InvalidFrame => write!(f, "frame dimensions must be positive"),
-            Self::FrameDoesNotDivideCanvas => write!(f, "frame size must divide canvas dimensions exactly"),
+            Self::FrameDoesNotDivideCanvas => {
+                write!(f, "frame size must divide canvas dimensions exactly")
+            }
             Self::TooManyFrames => write!(f, "sprite sheet exceeds the maximum frame count"),
             Self::InvalidAnimationName => write!(f, "animation names cannot be empty"),
-            Self::InvalidAnimationFps => write!(f, "animation FPS must be finite and greater than zero"),
+            Self::InvalidAnimationFps => {
+                write!(f, "animation FPS must be finite and greater than zero")
+            }
             Self::EmptyAnimation => write!(f, "animations must contain at least one frame"),
             Self::DuplicateAnimation(name) => write!(f, "duplicate animation name: {name}"),
-            Self::FrameOutOfRange { animation, frame } => write!(f, "frame {frame} is outside the sheet for animation {animation}"),
+            Self::FrameOutOfRange { animation, frame } => write!(
+                f,
+                "frame {frame} is outside the sheet for animation {animation}"
+            ),
             Self::InvalidPaletteColor(color) => write!(f, "invalid palette color: {color}"),
         }
     }
@@ -92,8 +114,11 @@ impl AssetRecipe {
             return Err(RecipeError::EmptyName);
         }
         let canvas = self.canvas;
-        if canvas.width == 0 || canvas.height == 0
-            || canvas.width > Self::MAX_DIMENSION || canvas.height > Self::MAX_DIMENSION {
+        if canvas.width == 0
+            || canvas.height == 0
+            || canvas.width > Self::MAX_DIMENSION
+            || canvas.height > Self::MAX_DIMENSION
+        {
             return Err(RecipeError::InvalidCanvas);
         }
         if self.frame.width == 0 || self.frame.height == 0 {
@@ -104,31 +129,43 @@ impl AssetRecipe {
         }
         let columns = canvas.width / self.frame.width;
         let rows = canvas.height / self.frame.height;
-        let frame_count = columns.checked_mul(rows).ok_or(RecipeError::TooManyFrames)?;
+        let frame_count = columns
+            .checked_mul(rows)
+            .ok_or(RecipeError::TooManyFrames)?;
         if frame_count > Self::MAX_FRAMES {
             return Err(RecipeError::TooManyFrames);
         }
 
         let mut names = BTreeSet::new();
         for animation in &self.animations {
-            if animation.name.trim().is_empty() { return Err(RecipeError::InvalidAnimationName); }
+            if animation.name.trim().is_empty() {
+                return Err(RecipeError::InvalidAnimationName);
+            }
             if !names.insert(animation.name.as_str()) {
                 return Err(RecipeError::DuplicateAnimation(animation.name.clone()));
             }
             if !animation.fps.is_finite() || animation.fps <= 0.0 {
                 return Err(RecipeError::InvalidAnimationFps);
             }
-            if animation.frames.is_empty() { return Err(RecipeError::EmptyAnimation); }
+            if animation.frames.is_empty() {
+                return Err(RecipeError::EmptyAnimation);
+            }
             for &frame in &animation.frames {
                 if frame >= frame_count {
-                    return Err(RecipeError::FrameOutOfRange { animation: animation.name.clone(), frame });
+                    return Err(RecipeError::FrameOutOfRange {
+                        animation: animation.name.clone(),
+                        frame,
+                    });
                 }
             }
         }
         for color in &self.palette {
-            let valid = color.len() == 7 && color.starts_with('#')
+            let valid = color.len() == 7
+                && color.starts_with('#')
                 && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit());
-            if !valid { return Err(RecipeError::InvalidPaletteColor(color.clone())); }
+            if !valid {
+                return Err(RecipeError::InvalidPaletteColor(color.clone()));
+            }
         }
         Ok(())
     }
@@ -165,11 +202,26 @@ mod tests {
 
     fn recipe() -> AssetRecipe {
         AssetRecipe {
-            schema: AssetRecipe::SCHEMA.into(), kind: "sprite_character".into(),
-            name: "hero".into(), canvas: Size2 { width: 128, height: 64 },
-            frame: FrameSize { width: 64, height: 64 }, origin: Origin::BottomCenter,
-            filter: FilterMode::Nearest, palette: vec!["#FFFFFF".into()],
-            animations: vec![AnimationRecipe { name: "idle".into(), fps: 4.0, looped: true, frames: vec![0, 1] }],
+            schema: AssetRecipe::SCHEMA.into(),
+            kind: "sprite_character".into(),
+            name: "hero".into(),
+            canvas: Size2 {
+                width: 128,
+                height: 64,
+            },
+            frame: FrameSize {
+                width: 64,
+                height: 64,
+            },
+            origin: Origin::BottomCenter,
+            filter: FilterMode::Nearest,
+            palette: vec!["#FFFFFF".into()],
+            animations: vec![AnimationRecipe {
+                name: "idle".into(),
+                fps: 4.0,
+                looped: true,
+                frames: vec![0, 1],
+            }],
         }
     }
 
@@ -185,13 +237,19 @@ mod tests {
     fn rejects_frames_outside_sheet() {
         let mut recipe = recipe();
         recipe.animations[0].frames.push(2);
-        assert!(matches!(recipe.validate(), Err(RecipeError::FrameOutOfRange { .. })));
+        assert!(matches!(
+            recipe.validate(),
+            Err(RecipeError::FrameOutOfRange { .. })
+        ));
     }
 
     #[test]
     fn rejects_unknown_schema() {
         let mut recipe = recipe();
         recipe.schema = "krust.asset.v99".into();
-        assert!(matches!(recipe.validate(), Err(RecipeError::UnsupportedSchema(_))));
+        assert!(matches!(
+            recipe.validate(),
+            Err(RecipeError::UnsupportedSchema(_))
+        ));
     }
 }

@@ -20,7 +20,11 @@ pub struct Transform2 {
 
 impl Default for Transform2 {
     fn default() -> Self {
-        Self { position: Vec2::ZERO, rotation_radians: 0.0, scale: Vec2::ONE }
+        Self {
+            position: Vec2::ZERO,
+            rotation_radians: 0.0,
+            scale: Vec2::ONE,
+        }
     }
 }
 
@@ -41,29 +45,54 @@ pub struct Scene {
 }
 
 impl Default for Scene {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Scene {
     pub const SCHEMA_VERSION: u32 = 1;
 
     pub fn new() -> Self {
-        Self { schema_version: Self::SCHEMA_VERSION, next_entity_id: 1, entities: BTreeMap::new() }
+        Self {
+            schema_version: Self::SCHEMA_VERSION,
+            next_entity_id: 1,
+            entities: BTreeMap::new(),
+        }
     }
 
     pub fn create_entity(&mut self, name: impl Into<String>) -> EntityId {
         let id = EntityId(self.next_entity_id);
         self.next_entity_id = self.next_entity_id.saturating_add(1);
-        self.entities.insert(id, Entity { id, name: name.into(), transform: Transform2::default() });
+        self.entities.insert(
+            id,
+            Entity {
+                id,
+                name: name.into(),
+                transform: Transform2::default(),
+            },
+        );
         id
     }
 
-    pub fn remove_entity(&mut self, id: EntityId) -> Option<Entity> { self.entities.remove(&id) }
-    pub fn entity(&self, id: EntityId) -> Option<&Entity> { self.entities.get(&id) }
-    pub fn entity_mut(&mut self, id: EntityId) -> Option<&mut Entity> { self.entities.get_mut(&id) }
-    pub fn entities(&self) -> impl Iterator<Item = &Entity> { self.entities.values() }
-    pub fn len(&self) -> usize { self.entities.len() }
-    pub fn is_empty(&self) -> bool { self.entities.is_empty() }
+    pub fn remove_entity(&mut self, id: EntityId) -> Option<Entity> {
+        self.entities.remove(&id)
+    }
+    pub fn entity(&self, id: EntityId) -> Option<&Entity> {
+        self.entities.get(&id)
+    }
+    pub fn entity_mut(&mut self, id: EntityId) -> Option<&mut Entity> {
+        self.entities.get_mut(&id)
+    }
+    pub fn entities(&self) -> impl Iterator<Item = &Entity> {
+        self.entities.values()
+    }
+    pub fn len(&self) -> usize {
+        self.entities.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.entities.is_empty()
+    }
 
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
@@ -88,7 +117,9 @@ impl std::fmt::Display for SceneLoadError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidJson(error) => write!(formatter, "invalid scene JSON: {error}"),
-            Self::UnsupportedSchema(version) => write!(formatter, "unsupported scene schema version: {version}"),
+            Self::UnsupportedSchema(version) => {
+                write!(formatter, "unsupported scene schema version: {version}")
+            }
         }
     }
 }
@@ -122,7 +153,11 @@ mod tests {
     fn scene_round_trips_through_versioned_json() {
         let mut scene = Scene::new();
         let id = scene.create_entity("Player");
-        scene.entity_mut(id).expect("entity exists").transform.position = Vec2::new(12.0, 8.0);
+        scene
+            .entity_mut(id)
+            .expect("entity exists")
+            .transform
+            .position = Vec2::new(12.0, 8.0);
         let json = scene.to_json().expect("scene serializes");
         let restored = Scene::from_json(&json).expect("scene loads");
         assert_eq!(restored, scene);
