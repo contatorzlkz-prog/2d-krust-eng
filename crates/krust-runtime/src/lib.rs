@@ -1,5 +1,9 @@
 //! Small, editor-independent runtime session and fixed-step game loop.
 
+mod scene_render;
+
+pub use scene_render::{build_scene_batches, SceneRenderError, SpriteBinding};
+
 use krust_core::Scene;
 
 /// Keyboard keys exposed by the platform adapter to gameplay.
