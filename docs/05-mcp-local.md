@@ -46,4 +46,4 @@ A crate `krust-ipc` define envelopes JSON versionados, IDs de correlação, requ
 - As alterações passam por `SceneHistory`, compartilhando Undo/Redo com a interface. Nenhuma dessas ferramentas salva automaticamente a cena em disco.
 
 ## Próximas etapas
-A conexão `krust-mcp`→IPC e as ferramentas de status, mutação, undo/redo e Play/Stop estão implementadas no código. A validação do novo fluxo pelo CI e os testes ponta a ponta com clientes MCP reais ainda estão pendentes. Checkpoint e captura retornam `not_implemented` explicitamente; não há respostas simuladas.
+A conexão `krust-mcp`→IPC e as ferramentas de status, mutação, undo/redo e Play/Stop estão implementadas no código. O CI #158 passou nos jobs Linux e Windows previstos; testes unitários também cobrem metadados de capacidade e ausência do endpoint local. Ainda falta validar uma sessão real editor↔MCP e executar handshake/chamadas com clientes MCP reais (ChatGPT e Claude). Checkpoint e captura retornam `not_implemented` explicitamente; não há respostas simuladas.
