@@ -254,7 +254,10 @@ mod tests {
             .entity_mut(player)
             .expect("player")
             .name = "Changed".into();
-        assert_eq!(edit_scene.entity(player).expect("editor player").name, "Player");
+        assert_eq!(
+            edit_scene.entity(player).expect("editor player").name,
+            "Player"
+        );
         assert!(runtime.stop());
         assert_eq!(runtime.state(), RuntimeState::Stopped);
     }
@@ -294,7 +297,9 @@ mod tests {
             .expect("advance");
         assert_eq!(result.fixed_steps, 8);
         assert!(result.dropped_time > 0.0);
-        assert!(result.interpolation_alpha >= 0.0 && result.interpolation_alpha < 1.0);
+        assert!(
+            result.interpolation_alpha >= 0.0 && result.interpolation_alpha < 1.0
+        );
     }
 
     #[test]
@@ -311,7 +316,6 @@ mod tests {
             Err(RuntimeError::InvalidDelta)
         );
     }
-
 
     struct CountPresses(u32);
 
@@ -333,12 +337,18 @@ mod tests {
         input.set_key(Key::Space, true);
 
         assert_eq!(
-            runtime.advance(1.0 / 120.0, input, &mut game).expect("first frame").fixed_steps,
+            runtime
+                .advance(1.0 / 120.0, input, &mut game)
+                .expect("first frame")
+                .fixed_steps,
             0
         );
         input.begin_frame();
         assert_eq!(
-            runtime.advance(1.0 / 120.0, input, &mut game).expect("second frame").fixed_steps,
+            runtime
+                .advance(1.0 / 120.0, input, &mut game)
+                .expect("second frame")
+                .fixed_steps,
             1
         );
         assert_eq!(game.0, 1);
