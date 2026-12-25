@@ -362,12 +362,14 @@ mod tests {
 
     #[test]
     fn camera_centers_world_origin_in_the_viewport() {
-        let mut document = EditorDocument::default();
-        document.camera_position = Vec2::new(10.0, 20.0);
-        document.viewport_rect = Some(egui::Rect::from_min_size(
-            egui::pos2(100.0, 50.0),
-            egui::vec2(600.0, 400.0),
-        ));
+        let document = EditorDocument {
+            camera_position: Vec2::new(10.0, 20.0),
+            viewport_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(100.0, 50.0),
+                egui::vec2(600.0, 400.0),
+            )),
+            ..EditorDocument::default()
+        };
         let camera = camera_for_window(&document, 1000, 700, 1.0);
         let screen = camera.world_to_screen(document.camera_position);
         assert!((screen.x - 400.0).abs() < 1e-5);
