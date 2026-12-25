@@ -13,7 +13,7 @@ use std::{
 
 use krust_core::{EntityId, SceneCommand};
 use krust_ipc::{
-    EditorRequest, EditorResponse, RequestEnvelope, SceneMutation, PROTOCOL_VERSION,
+    EditorRequest, EditorResponse, RequestEnvelope, SceneMutation,
 };
 use krust_math::Vec2;
 use krust_render::{Camera2D, FrameSize, Renderer, WgpuRenderer};
@@ -265,6 +265,10 @@ fn start_ipc_server(
     {
         use std::os::unix::fs::PermissionsExt;
 
+        let metadata = std::fs::symlink_metadata(&state_dir)?;
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err("the .krust IPC state path must be a real directory".into());
+        }
         std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700))?;
         let socket_path = state_dir.join("editor.sock");
         thread::Builder::new()
@@ -333,7 +337,7 @@ fn handle_ipc_request(
                     SceneCommand::SetTransform { id, transform }
                 }
             };
-            let created = matches!(command, SceneCommand::CreateEntity { .. });
+            let created = matches!(&command, SceneCommand::CreateEntity { .. });
             let deleted = match &command {
                 SceneCommand::DeleteEntity { id } => Some(*id),
                 _ => None,
