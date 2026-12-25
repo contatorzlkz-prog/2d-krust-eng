@@ -371,10 +371,17 @@ fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> 
             document.stop();
             EditorResponse::Applied
         }
-        EditorRequest::CreateCheckpoint => ipc_error(
-            "not_implemented",
-            "checkpoint creation is not available in this editor build",
-        ),
+        EditorRequest::CreateCheckpoint => match document.create_checkpoint() {
+            Ok(checkpoint_id) => EditorResponse::CheckpointCreated { checkpoint_id },
+            Err(error) => ipc_error("checkpoint_failed", &error),
+        },
+        EditorRequest::RestoreCheckpoint { checkpoint_id } => {
+            if document.restore_checkpoint(&checkpoint_id) {
+                EditorResponse::CheckpointRestored
+            } else {
+                ipc_error("checkpoint_not_found", "checkpoint does not exist or has expired")
+            }
+        }
         EditorRequest::CaptureViewport { .. } => ipc_error(
             "not_implemented",
             "viewport capture is not available through IPC yet",
@@ -545,6 +552,44 @@ mod tests {
         let response = handle_ipc_request(&mut document, EditorRequest::Undo);
         assert_eq!(response, EditorResponse::HistoryChanged { changed: true });
         assert_eq!(document.scene.len(), 1);
+    }
+
+    #[test]
+    fn ipc_checkpoint_can_restore_scene_and_history_snapshot() {
+        let mut document = EditorDocument::default();
+        let checkpoint_id = match handle_ipc_request(&mut document, EditorRequest::CreateCheckpoint) {
+            EditorResponse::CheckpointCreated { checkpoint_id } => checkpoint_id,
+            response => panic!("unexpected checkpoint response: {response:?}"),
+        };
+        let _ = handle_ipc_request(
+            &mut document,
+            EditorRequest::ApplyMutation {
+                mutation: SceneMutation::CreateEntity {
+                    name: "After checkpoint".to_owned(),
+                },
+            },
+        );
+        assert_eq!(document.scene.len(), 2);
+        assert_eq!(
+            handle_ipc_request(
+                &mut document,
+                EditorRequest::RestoreCheckpoint {
+                    checkpoint_id: checkpoint_id.clone(),
+                },
+            ),
+            EditorResponse::CheckpointRestored
+        );
+        assert_eq!(document.scene.len(), 1);
+        assert!(!document.history.can_undo());
+        assert!(matches!(
+            handle_ipc_request(
+                &mut document,
+                EditorRequest::RestoreCheckpoint {
+                    checkpoint_id: "missing".to_owned(),
+                },
+            ),
+            EditorResponse::Error { code, .. } if code == "checkpoint_not_found"
+        ));
     }
 
     #[test]
