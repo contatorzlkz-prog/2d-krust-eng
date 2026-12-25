@@ -18,7 +18,7 @@ use krust_render::{Camera2D, FrameSize, Renderer, WgpuRenderer};
 use krust_runtime::{build_scene_batches, GameLogic, InputState, Key};
 use winit::{
     event::{ElementState, Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop, EventLoopProxy},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     keyboard::{KeyCode, PhysicalKey},
     window::WindowBuilder,
 };
@@ -27,7 +27,7 @@ use crate::layout::{EditorDocument, EditorLayout};
 
 /// Opens the native editor. The edit scene and Play runtime remain isolated.
 pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
-    let event_loop = EventLoop::<EditorUserEvent>::with_user_event().build()?;
+    let event_loop = EventLoopBuilder::<EditorUserEvent>::with_user_event().build()?;
     let window = Arc::new(
         WindowBuilder::new()
             .with_title("Krust Engine 2D")
