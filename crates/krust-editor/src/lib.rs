@@ -398,7 +398,7 @@ fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> 
     }
 }
 
-const MAX_IPC_CAPTURE_DIMENSION: u32 = 640;
+const MAX_IPC_CAPTURE_DIMENSION: u32 = 512;
 
 fn capture_viewport_response(
     renderer: &WgpuRenderer,
