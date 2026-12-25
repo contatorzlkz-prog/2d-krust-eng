@@ -2,7 +2,7 @@
 
 Engine 2D em Rust, nativa, leve e orientada a ferramentas para criação de jogos com suporte MCP local.
 
-> Estado: fundação do projeto. Recursos descritos na documentação são contratos e roadmap; não significam que já estejam implementados.
+> Estado: base M0/M1 em andamento; pipeline de assets M2 implementado; pipeline de preparação de render M3 parcial. Consulte o roadmap para o estado exato.
 
 ## Comece por aqui
 
