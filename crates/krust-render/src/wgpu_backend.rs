@@ -339,6 +339,35 @@ impl WgpuRenderer {
     }
 
     fn render(&mut self) -> Result<(), RenderError> {
+        let mut draw_calls = Vec::with_capacity(self.batches.len());
+        for batch in &self.batches {
+            if !self.textures.contains_key(&batch.texture) {
+                return Err(RenderError::Backend(format!(
+                    "texture {} is not registered",
+                    batch.texture
+                )));
+            }
+            let (vertices, indices) = build_geometry(&batch.sprites, self.camera, self.size)?;
+            if indices.is_empty() {
+                continue;
+            }
+            let vertex_buffer =
+                self.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("Krust sprite vertices"),
+                        contents: bytemuck::cast_slice(&vertices),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    });
+            let index_buffer =
+                self.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("Krust sprite indices"),
+                        contents: bytemuck::cast_slice(&indices),
+                        usage: wgpu::BufferUsages::INDEX,
+                    });
+            draw_calls.push((batch.texture, vertex_buffer, index_buffer, indices.len() as u32));
+        }
+
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Krust 2D frame encoder"),
         });
@@ -358,28 +387,14 @@ impl WgpuRenderer {
                 timestamp_writes: None,
             });
             pass.set_pipeline(&self.pipeline);
-            for batch in &self.batches {
-                let texture = self.textures.get(&batch.texture).ok_or_else(|| {
-                    RenderError::Backend(format!("texture {} is not registered", batch.texture))
+            for (texture_id, vertex_buffer, index_buffer, index_count) in &draw_calls {
+                let texture = self.textures.get(texture_id).ok_or_else(|| {
+                    RenderError::Backend(format!("texture {texture_id} is not registered"))
                 })?;
-                let (vertices, indices) = build_geometry(&batch.sprites, self.camera, self.size)?;
-                if indices.is_empty() {
-                    continue;
-                }
-                let vertex_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("Krust sprite vertices"),
-                    contents: bytemuck::cast_slice(&vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                });
-                let index_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("Krust sprite indices"),
-                    contents: bytemuck::cast_slice(&indices),
-                    usage: wgpu::BufferUsages::INDEX,
-                });
                 pass.set_bind_group(0, &texture.bind_group, &[]);
                 pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..indices.len() as u32, 0, 0..1);
+                pass.draw_indexed(0..*index_count, 0, 0..1);
             }
         }
         self.queue.submit(Some(encoder.finish()));
