@@ -1,9 +1,11 @@
-//! Dockable editor workspace layout and initial panel contents.
+//! Dockable editor workspace with live scene hierarchy and inspector.
 
-use egui::{Id, Ui, WidgetText};
+use egui::{Id, Sense, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
+use krust_core::{EntityId, Scene};
+use krust_math::Vec2;
+use krust_runtime::RuntimeSession;
 
-/// Panels available in the initial editor workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EditorTab {
     Viewport,
@@ -21,7 +23,52 @@ impl EditorTab {
     }
 }
 
-/// Owns the user's dockable editor workspace.
+/// Mutable document state shared by the editor panels and runtime.
+pub struct EditorDocument {
+    pub scene: Scene,
+    pub runtime: RuntimeSession,
+    pub selected: Option<EntityId>,
+    pub camera_position: Vec2,
+    pub camera_zoom: f32,
+    pub viewport_rect: Option<egui::Rect>,
+}
+
+impl Default for EditorDocument {
+    fn default() -> Self {
+        let mut scene = Scene::new();
+        let selected = Some(scene.create_entity("Sprite"));
+        Self {
+            scene,
+            runtime: RuntimeSession::default(),
+            selected,
+            camera_position: Vec2::ZERO,
+            camera_zoom: 1.0,
+            viewport_rect: None,
+        }
+    }
+}
+
+impl EditorDocument {
+    pub fn play(&mut self) -> Result<(), krust_runtime::RuntimeError> {
+        self.runtime.play(&self.scene)
+    }
+
+    pub fn stop(&mut self) -> bool {
+        self.runtime.stop()
+    }
+
+    pub fn create_entity(&mut self) {
+        let id = self.scene.create_entity(format!("Sprite {}", self.scene.len() + 1));
+        self.selected = Some(id);
+    }
+
+    pub fn delete_selected(&mut self) {
+        if let Some(id) = self.selected.take() {
+            self.scene.remove_entity(id);
+        }
+    }
+}
+
 pub struct EditorLayout {
     dock_state: DockState<EditorTab>,
 }
@@ -33,34 +80,31 @@ impl Default for EditorLayout {
 }
 
 impl EditorLayout {
-    /// Creates the initial layout: hierarchy on the left, inspector on the right,
-    /// and the viewport in the center.
     pub fn new() -> Self {
         let mut dock_state = DockState::new(vec![EditorTab::Viewport]);
         let surface = dock_state.main_surface_mut();
         surface.split_left(NodeIndex::root(), 0.20, vec![EditorTab::Hierarchy]);
         surface.split_right(NodeIndex::root(), 0.23, vec![EditorTab::Inspector]);
-
         Self { dock_state }
     }
 
-    /// Draws the dock area inside an egui UI.
-    pub fn show(&mut self, ui: &mut Ui) {
+    pub fn show(&mut self, ui: &mut Ui, document: &mut EditorDocument) {
         let style = Style::from_egui(ui.style().as_ref());
         DockArea::new(&mut self.dock_state)
             .style(style)
-            .show_inside(ui, &mut EditorTabViewer);
+            .show_inside(ui, &mut EditorTabViewer { document });
     }
 
-    /// Returns the number of tabs currently present, including moved tabs.
     pub fn tab_count(&self) -> usize {
         self.dock_state.iter_all_tabs().count()
     }
 }
 
-struct EditorTabViewer;
+struct EditorTabViewer<'a> {
+    document: &'a mut EditorDocument,
+}
 
-impl TabViewer for EditorTabViewer {
+impl TabViewer for EditorTabViewer<'_> {
     type Tab = EditorTab;
 
     fn id(&mut self, tab: &mut Self::Tab) -> Id {
@@ -73,21 +117,157 @@ impl TabViewer for EditorTabViewer {
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Self::Tab) {
         match tab {
-            EditorTab::Viewport => {
-                ui.centered_and_justified(|ui| {
-                    ui.label("Viewport 2D — cena ainda não carregada");
-                });
+            EditorTab::Viewport => self.viewport(ui),
+            EditorTab::Hierarchy => self.hierarchy(ui),
+            EditorTab::Inspector => self.inspector(ui),
+        }
+    }
+}
+
+impl EditorTabViewer<'_> {
+    fn viewport(&mut self, ui: &mut Ui) {
+        let rect = ui.available_rect_before_wrap();
+        self.document.viewport_rect = Some(rect);
+        let response = ui.allocate_rect(rect, Sense::click_and_drag());
+        let painter = ui.painter_at(rect);
+        painter.text(
+            rect.left_top() + egui::vec2(12.0, 10.0),
+            egui::Align2::LEFT_TOP,
+            format!("{} objetos  •  {:.0}%", self.document.scene.len(), self.document.camera_zoom * 100.0),
+            egui::FontId::proportional(11.0),
+            ui.visuals().weak_text_color(),
+        );
+
+        if response.hovered() {
+            let scroll = ui.input(|input| input.raw_scroll_delta.y);
+            if scroll.abs() > 0.0 {
+                self.document.camera_zoom =
+                    (self.document.camera_zoom * (1.0 + scroll * 0.001)).clamp(0.15, 8.0);
             }
-            EditorTab::Hierarchy => {
-                ui.heading("Cena");
-                ui.separator();
-                ui.label("Nenhum objeto na cena.");
+        }
+        if response.dragged_by(egui::PointerButton::Middle) {
+            let delta = response.drag_delta();
+            self.document.camera_position.x -= delta.x / self.document.camera_zoom;
+            self.document.camera_position.y -= delta.y / self.document.camera_zoom;
+        }
+
+        if response.clicked() {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                let local = pointer - rect.min;
+                let viewport = Vec2::new(rect.width(), rect.height());
+                let camera = krust_render::Camera2D {
+                    position: self.document.camera_position,
+                    zoom: Vec2::new(self.document.camera_zoom, self.document.camera_zoom),
+                    viewport,
+                };
+                let world = camera.screen_to_world(Vec2::new(local.x, local.y));
+                if let Some(world) = world {
+                    self.document.selected = self.document.scene.entities().find_map(|entity| {
+                        let position = entity.transform.position;
+                        let size = Vec2::new(64.0, 64.0);
+                        (world.x >= position.x
+                            && world.x <= position.x + size.x
+                            && world.y >= position.y
+                            && world.y <= position.y + size.y)
+                            .then_some(entity.id)
+                    });
+                }
             }
-            EditorTab::Inspector => {
-                ui.heading("Propriedades");
-                ui.separator();
-                ui.label("Selecione um objeto para inspecionar.");
+        }
+
+        if let Some(id) = self.document.selected {
+            if let Some(entity) = self.document.scene.entity(id) {
+                let camera = krust_render::Camera2D {
+                    position: self.document.camera_position,
+                    zoom: Vec2::new(self.document.camera_zoom, self.document.camera_zoom),
+                    viewport: Vec2::new(rect.width(), rect.height()),
+                };
+                let screen = camera.world_to_screen(entity.transform.position);
+                let top_left = rect.min + egui::vec2(screen.x, screen.y);
+                let size = egui::vec2(
+                    64.0 * self.document.camera_zoom,
+                    64.0 * self.document.camera_zoom,
+                );
+                painter.rect_stroke(
+                    egui::Rect::from_min_size(top_left, size).expand(3.0),
+                    1.0,
+                    egui::Stroke::new(1.0, egui::Color32::from_rgb(70, 185, 220)),
+                );
             }
+        }
+    }
+
+    fn hierarchy(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Cena");
+            if ui.small_button("+").on_hover_text("Adicionar sprite").clicked() {
+                self.document.create_entity();
+            }
+        });
+        ui.separator();
+        if self.document.scene.is_empty() {
+            ui.label("Cena vazia.");
+        } else {
+            let entities: Vec<(EntityId, String)> = self
+                .document
+                .scene
+                .entities()
+                .map(|entity| (entity.id, entity.name.clone()))
+                .collect();
+            for (id, name) in entities {
+                let selected = self.document.selected == Some(id);
+                if ui.selectable_label(selected, format!("▣  {name}")).clicked() {
+                    self.document.selected = Some(id);
+                }
+            }
+        }
+    }
+
+    fn inspector(&mut self, ui: &mut Ui) {
+        ui.heading("Propriedades");
+        ui.separator();
+        let Some(id) = self.document.selected else {
+            ui.label("Selecione um objeto na Hierarchy.");
+            return;
+        };
+        let Some(entity) = self.document.scene.entity(id).cloned() else {
+            self.document.selected = None;
+            ui.label("Objeto não encontrado.");
+            return;
+        };
+
+        ui.label(format!("ID  {}", id.0));
+        let mut name = entity.name;
+        ui.label("Nome");
+        if ui.text_edit_singleline(&mut name).changed() {
+            if let Some(entity) = self.document.scene.entity_mut(id) {
+                entity.name = name;
+            }
+        }
+        ui.add_space(8.0);
+        ui.strong("Transform");
+        ui.separator();
+        if let Some(entity) = self.document.scene.entity_mut(id) {
+            ui.label("Posição");
+            ui.horizontal(|ui| {
+                ui.label("X");
+                ui.add(egui::DragValue::new(&mut entity.transform.position.x).speed(1.0));
+                ui.label("Y");
+                ui.add(egui::DragValue::new(&mut entity.transform.position.y).speed(1.0));
+            });
+            ui.label("Rotação (rad)");
+            ui.add(egui::DragValue::new(&mut entity.transform.rotation_radians).speed(0.01));
+            ui.label("Escala");
+            ui.horizontal(|ui| {
+                ui.label("X");
+                ui.add(egui::DragValue::new(&mut entity.transform.scale.x).speed(0.01));
+                ui.label("Y");
+                ui.add(egui::DragValue::new(&mut entity.transform.scale.y).speed(0.01));
+            });
+        }
+        ui.add_space(12.0);
+        if ui.button("Excluir objeto").clicked() {
+            self.document.delete_selected();
         }
     }
 }
@@ -100,5 +280,27 @@ mod tests {
     fn initial_layout_contains_the_three_primary_panels() {
         let layout = EditorLayout::new();
         assert_eq!(layout.tab_count(), 3);
+    }
+
+    #[test]
+    fn document_creates_selects_and_deletes_entities() {
+        let mut document = EditorDocument::default();
+        assert_eq!(document.scene.len(), 1);
+        document.create_entity();
+        let selected = document.selected.expect("new entity selected");
+        assert_eq!(document.scene.len(), 2);
+        document.delete_selected();
+        assert_eq!(document.scene.len(), 1);
+        assert!(document.scene.entity(selected).is_none());
+    }
+
+    #[test]
+    fn play_and_stop_use_a_separate_runtime_scene() {
+        let mut document = EditorDocument::default();
+        document.play().expect("runtime starts");
+        assert!(document.runtime.is_running());
+        document.stop();
+        assert!(!document.runtime.is_running());
+        assert_eq!(document.scene.len(), 1);
     }
 }
