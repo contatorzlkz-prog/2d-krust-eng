@@ -569,7 +569,7 @@ struct CheckpointIdParams {
 struct ViewportCaptureParams {
     /// Maximum output width in pixels (1 to 4096; the editor caps output at 512).
     max_width: u32,
-    /// Maximum output height in pixels (1 to 4096; the editor caps output at 640).
+    /// Maximum output height in pixels (1 to 4096; the editor caps output at 512).
     max_height: u32,
 }
 
@@ -710,7 +710,7 @@ impl KrustMcp {
     }
 
     #[tool(
-        description = "Captura a última imagem renderizada da viewport em memória, em RGBA8. A imagem é reduzida para caber nos limites solicitados e nunca excede 640x640. Retorna largura, altura e bytes RGBA."
+        description = "Captura a última imagem renderizada da viewport em memória, em RGBA8. A imagem é reduzida para caber nos limites solicitados e nunca excede 512x512. Retorna largura, altura e bytes RGBA."
     )]
     fn editor_capture_viewport(
         &self,
