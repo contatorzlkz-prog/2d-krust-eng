@@ -567,7 +567,7 @@ struct CheckpointIdParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ViewportCaptureParams {
-    /// Maximum output width in pixels (1 to 4096; the editor caps output at 640).
+    /// Maximum output width in pixels (1 to 4096; the editor caps output at 512).
     max_width: u32,
     /// Maximum output height in pixels (1 to 4096; the editor caps output at 640).
     max_height: u32,
