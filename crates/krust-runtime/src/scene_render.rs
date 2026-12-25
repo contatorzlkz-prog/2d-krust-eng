@@ -32,11 +32,25 @@ pub enum SceneRenderError {
 impl std::fmt::Display for SceneRenderError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::DuplicateEntity(id) => write!(formatter, "duplicate sprite binding for entity {}", id.0),
-            Self::MissingEntity(id) => write!(formatter, "sprite binding references missing entity {}", id.0),
-            Self::InvalidTransform(id) => write!(formatter, "entity {} has a non-finite transform", id.0),
-            Self::InvalidSpriteSize(id) => write!(formatter, "entity {} has an invalid sprite size or scale", id.0),
-            Self::InvalidTint(id) => write!(formatter, "entity {} has a non-finite sprite tint", id.0),
+            Self::DuplicateEntity(id) => {
+                write!(formatter, "duplicate sprite binding for entity {}", id.0)
+            }
+            Self::MissingEntity(id) => write!(
+                formatter,
+                "sprite binding references missing entity {}",
+                id.0
+            ),
+            Self::InvalidTransform(id) => {
+                write!(formatter, "entity {} has a non-finite transform", id.0)
+            }
+            Self::InvalidSpriteSize(id) => write!(
+                formatter,
+                "entity {} has an invalid sprite size or scale",
+                id.0
+            ),
+            Self::InvalidTint(id) => {
+                write!(formatter, "entity {} has a non-finite sprite tint", id.0)
+            }
         }
     }
 }
@@ -138,11 +152,8 @@ mod tests {
             scale: Vec2::new(2.0, 1.5),
         };
 
-        let batches = build_scene_batches(
-            &scene,
-            &[binding(player, 7), binding(background, 3)],
-        )
-        .expect("scene batches");
+        let batches = build_scene_batches(&scene, &[binding(player, 7), binding(background, 3)])
+            .expect("scene batches");
 
         assert_eq!(batches.len(), 2);
         assert_eq!(batches[0].texture, 7);
@@ -152,7 +163,10 @@ mod tests {
 
         let mut renderer = NullRenderer::default();
         renderer
-            .begin_frame(FrameSize { width: 320, height: 180 })
+            .begin_frame(FrameSize {
+                width: 320,
+                height: 180,
+            })
             .expect("begin frame");
         renderer.submit(&batches).expect("submit");
         renderer.end_frame().expect("end frame");
