@@ -43,5 +43,8 @@ ChatGPT: documentação, boilerplate pequeno, testes unitários e tarefas delimi
 Claude: revisão técnica, lifetimes/borrow checker, backend gráfico, IPC/MCP e arquitetura crítica.
 Qualquer agente MCP: comece por project_get_info e project_tree/scene_inspect; crie checkpoint antes de lotes de mutações; valide e capture a viewport depois de mudanças visuais. Não faça operações destrutivas sem confirmação humana.
 
+## Stack padrão
+Consulte `docs/09-decisoes-tecnicas.md` antes de escolher dependências. Não substitua as tecnologias definidas sem ADR. A IA programa gameplay principalmente em Luau por meio da API sandbox da engine; Rust é usado para o motor e ferramentas nativas.
+
 ## Estado real
 Documentação descreve intenção. Só trate uma função como implementada quando houver código, teste e integração no editor/runtime. Consulte docs/08-roadmap.md.
