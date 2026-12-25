@@ -40,8 +40,10 @@ impl ProjectContext {
     }
 
     fn project_get_info(&self) -> Value {
-        let manifest_path = self.root.join("krust.toml");
-        let manifest_text = match read_limited(&manifest_path, MANIFEST_LIMIT) {
+        let manifest_text = match self
+            .resolve_file("krust.toml")
+            .and_then(|path| read_limited(&path, MANIFEST_LIMIT))
+        {
             Ok(text) => text,
             Err(error) => return json!({"ok": false, "error": error}),
         };
@@ -89,27 +91,23 @@ impl ProjectContext {
         let limit = max_entries
             .unwrap_or(200)
             .clamp(1, TREE_ENTRY_LIMIT);
-        let mut entries = Vec::new();
-        let mut truncated = false;
-        if let Err(error) = collect_tree(
-            &self.root,
-            &directory,
-            relative.trim_matches('/'),
-            0,
-            depth,
-            limit,
-            &mut entries,
-            &mut truncated,
-        ) {
+        let mut collector = TreeCollector {
+            max_depth: depth,
+            max_entries: limit,
+            entries: Vec::new(),
+            truncated: false,
+        };
+        if let Err(error) = collector.collect(&directory, relative.trim_matches('/'), 0) {
             return json!({"ok": false, "error": error});
         }
+        let entry_count = collector.entries.len();
         json!({
             "ok": true,
             "path": relative,
             "max_depth": depth,
-            "entries": entries,
-            "entry_count": entries.len(),
-            "truncated": truncated
+            "entries": collector.entries,
+            "entry_count": entry_count,
+            "truncated": collector.truncated
         })
     }
 
@@ -141,8 +139,10 @@ impl ProjectContext {
 
     fn read_diagnostics(&self) -> Value {
         let mut diagnostics = Vec::new();
-        let manifest_path = self.root.join("krust.toml");
-        match read_limited(&manifest_path, MANIFEST_LIMIT) {
+        match self
+            .resolve_file("krust.toml")
+            .and_then(|path| read_limited(&path, MANIFEST_LIMIT))
+        {
             Ok(source) => {
                 if let Err(error) = toml::from_str::<toml::Value>(&source) {
                     diagnostics.push(json!({
@@ -161,57 +161,68 @@ impl ProjectContext {
             })),
         }
 
-        let scenes_dir = self.root.join("scenes");
-        if !scenes_dir.is_dir() {
-            diagnostics.push(json!({
-                "severity": "warning",
-                "code": "scenes.missing",
-                "path": "scenes",
-                "message": "diretório de cenas não encontrado"
-            }));
-        } else {
-            let mut scene_files = Vec::new();
-            if let Err(error) = collect_scene_files(
-                &self.root,
-                &scenes_dir,
-                Path::new("scenes"),
-                0,
-                &mut scene_files,
-            ) {
-                diagnostics.push(json!({
-                    "severity": "error",
-                    "code": "scenes.scan_failed",
-                    "path": "scenes",
-                    "message": error
-                }));
-            } else if scene_files.is_empty() {
-                diagnostics.push(json!({
-                    "severity": "warning",
-                    "code": "scenes.empty",
-                    "path": "scenes",
-                    "message": "nenhum arquivo .kscene encontrado"
-                }));
-            } else {
-                for relative in scene_files {
-                    let absolute = self.root.join(&relative);
-                    match read_limited(&absolute, SCENE_LIMIT) {
-                        Ok(source) => {
-                            if let Err(error) = Scene::from_json(&source) {
-                                diagnostics.push(json!({
-                                    "severity": "error",
-                                    "code": "scene.invalid",
-                                    "path": relative.to_string_lossy(),
-                                    "message": error.to_string()
-                                }));
+        match self.resolve_directory("scenes") {
+            Ok(scenes_dir) => {
+                let mut scene_files = Vec::new();
+                if let Err(error) = collect_scene_files(
+                    &self.root,
+                    &scenes_dir,
+                    Path::new("scenes"),
+                    0,
+                    &mut scene_files,
+                ) {
+                    diagnostics.push(json!({
+                        "severity": "error",
+                        "code": "scenes.scan_failed",
+                        "path": "scenes",
+                        "message": error
+                    }));
+                } else if scene_files.is_empty() {
+                    diagnostics.push(json!({
+                        "severity": "warning",
+                        "code": "scenes.empty",
+                        "path": "scenes",
+                        "message": "nenhum arquivo .kscene encontrado"
+                    }));
+                } else {
+                    for relative in scene_files {
+                        let absolute = self.root.join(&relative);
+                        match read_limited(&absolute, SCENE_LIMIT) {
+                            Ok(source) => {
+                                if let Err(error) = Scene::from_json(&source) {
+                                    diagnostics.push(json!({
+                                        "severity": "error",
+                                        "code": "scene.invalid",
+                                        "path": relative.to_string_lossy(),
+                                        "message": error.to_string()
+                                    }));
+                                }
                             }
+                            Err(error) => diagnostics.push(json!({
+                                "severity": "error",
+                                "code": "scene.unreadable",
+                                "path": relative.to_string_lossy(),
+                                "message": error
+                            })),
                         }
-                        Err(error) => diagnostics.push(json!({
-                            "severity": "error",
-                            "code": "scene.unreadable",
-                            "path": relative.to_string_lossy(),
-                            "message": error
-                        })),
                     }
+                }
+            }
+            Err(error) => {
+                if self.root.join("scenes").exists() {
+                    diagnostics.push(json!({
+                        "severity": "error",
+                        "code": "scenes.unreadable",
+                        "path": "scenes",
+                        "message": error
+                    }));
+                } else {
+                    diagnostics.push(json!({
+                        "severity": "warning",
+                        "code": "scenes.missing",
+                        "path": "scenes",
+                        "message": "diretório de cenas não encontrado"
+                    }));
                 }
             }
         }
@@ -270,9 +281,8 @@ impl ProjectContext {
     }
 
     fn count_scene_files(&self) -> usize {
-        let directory = self.root.join("scenes");
         let mut files = Vec::new();
-        if directory.is_dir() {
+        if let Ok(directory) = self.resolve_directory("scenes") {
             let _ = collect_scene_files(
                 &self.root,
                 &directory,
@@ -311,63 +321,63 @@ fn entity_to_json(entity: &Entity) -> Value {
     })
 }
 
-fn collect_tree(
-    root: &Path,
-    directory: &Path,
-    relative: &str,
-    current_depth: u8,
+struct TreeCollector {
     max_depth: u8,
     max_entries: usize,
-    output: &mut Vec<Value>,
-    truncated: &mut bool,
-) -> Result<(), String> {
-    let mut children = fs::read_dir(directory)
-        .map_err(|error| format!("falha ao listar diretório: {error}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("falha ao ler entrada do diretório: {error}"))?;
-    children.sort_by_key(|entry| entry.file_name());
+    entries: Vec<Value>,
+    truncated: bool,
+}
 
-    for entry in children {
-        if output.len() >= max_entries {
-            *truncated = true;
-            break;
+impl TreeCollector {
+    fn collect(
+        &mut self,
+        directory: &Path,
+        relative: &str,
+        current_depth: u8,
+    ) -> Result<(), String> {
+        let mut children = fs::read_dir(directory)
+            .map_err(|error| format!("falha ao listar diretório: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("falha ao ler entrada do diretório: {error}"))?;
+        children.sort_by_key(|entry| entry.file_name());
+
+        for entry in children {
+            if self.entries.len() >= self.max_entries {
+                self.truncated = true;
+                break;
+            }
+            let file_type = entry
+                .file_type()
+                .map_err(|error| format!("falha ao inspecionar entrada: {error}"))?;
+            if file_type.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if file_type.is_dir()
+                && matches!(name.as_str(), ".git" | ".krust" | "target" | "build")
+            {
+                continue;
+            }
+            let child_relative = if relative.is_empty() {
+                name.clone()
+            } else {
+                format!("{relative}/{name}")
+            };
+            let is_directory = file_type.is_dir();
+            self.entries.push(json!({
+                "name": name,
+                "path": child_relative,
+                "kind": if is_directory { "directory" } else { "file" }
+            }));
+            if is_directory
+                && current_depth + 1 < self.max_depth
+                && self.entries.len() < self.max_entries
+            {
+                self.collect(&entry.path(), &child_relative, current_depth + 1)?;
+            }
         }
-        let file_type = entry
-            .file_type()
-            .map_err(|error| format!("falha ao inspecionar entrada: {error}"))?;
-        if file_type.is_symlink() {
-            continue;
-        }
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if file_type.is_dir() && matches!(name.as_str(), ".git" | ".krust" | "target" | "build") {
-            continue;
-        }
-        let child_relative = if relative.is_empty() {
-            name.clone()
-        } else {
-            format!("{relative}/{name}")
-        };
-        let is_directory = file_type.is_dir();
-        output.push(json!({
-            "name": name,
-            "path": child_relative,
-            "kind": if is_directory { "directory" } else { "file" }
-        }));
-        if is_directory && current_depth + 1 < max_depth && output.len() < max_entries {
-            collect_tree(
-                root,
-                &entry.path(),
-                &child_relative,
-                current_depth + 1,
-                max_depth,
-                max_entries,
-                output,
-                truncated,
-            )?;
-        }
+        Ok(())
     }
-    let _ = root;
-    Ok(())
 }
 
 fn collect_scene_files(
