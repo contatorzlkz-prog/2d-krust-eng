@@ -1,5 +1,7 @@
 //! Dockable editor workspace with live scene hierarchy and inspector.
 
+use std::collections::VecDeque;
+
 use egui::{Id, Sense, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
 use krust_core::{EntityId, Scene, SceneCommand, SceneHistory};
@@ -26,6 +28,13 @@ impl EditorTab {
 }
 
 /// Mutable document state shared by the editor panels and runtime.
+struct EditorCheckpoint {
+    id: String,
+    scene: Scene,
+    history: SceneHistory,
+    selected: Option<EntityId>,
+}
+
 pub struct EditorDocument {
     pub scene: Scene,
     pub runtime: RuntimeSession,
@@ -34,6 +43,8 @@ pub struct EditorDocument {
     pub camera_position: Vec2,
     pub camera_zoom: f32,
     pub viewport_rect: Option<egui::Rect>,
+    checkpoints: VecDeque<EditorCheckpoint>,
+    next_checkpoint_id: u64,
 }
 
 impl Default for EditorDocument {
@@ -48,11 +59,59 @@ impl Default for EditorDocument {
             camera_position: Vec2::ZERO,
             camera_zoom: 1.0,
             viewport_rect: None,
+            checkpoints: VecDeque::new(),
+            next_checkpoint_id: 1,
         }
     }
 }
 
 impl EditorDocument {
+    const CHECKPOINT_LIMIT: usize = 16;
+    const CHECKPOINT_SCENE_LIMIT_BYTES: usize = 8 * 1024 * 1024;
+
+    pub fn create_checkpoint(&mut self) -> Result<String, String> {
+        let serialized = self
+            .scene
+            .to_json()
+            .map_err(|error| format!("failed to serialize scene checkpoint: {error}"))?;
+        if serialized.len() > Self::CHECKPOINT_SCENE_LIMIT_BYTES {
+            return Err("scene exceeds the 8 MiB checkpoint limit".to_owned());
+        }
+        let id = format!("checkpoint-{}", self.next_checkpoint_id);
+        self.next_checkpoint_id = self
+            .next_checkpoint_id
+            .checked_add(1)
+            .ok_or_else(|| "checkpoint ID space exhausted".to_owned())?;
+        self.checkpoints.push_back(EditorCheckpoint {
+            id: id.clone(),
+            scene: self.scene.clone(),
+            history: self.history.clone(),
+            selected: self.selected,
+        });
+        if self.checkpoints.len() > Self::CHECKPOINT_LIMIT {
+            self.checkpoints.pop_front();
+        }
+        Ok(id)
+    }
+
+    pub fn restore_checkpoint(&mut self, checkpoint_id: &str) -> bool {
+        let Some(checkpoint) = self
+            .checkpoints
+            .iter()
+            .find(|checkpoint| checkpoint.id == checkpoint_id)
+        else {
+            return false;
+        };
+        let scene = checkpoint.scene.clone();
+        let history = checkpoint.history.clone();
+        let selected = checkpoint.selected;
+        self.runtime.stop();
+        self.scene = scene;
+        self.history = history;
+        self.selected = selected.filter(|id| self.scene.entity(*id).is_some());
+        true
+    }
+
     pub fn play(&mut self) -> Result<(), krust_runtime::RuntimeError> {
         self.runtime.play(&self.scene)
     }
