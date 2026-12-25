@@ -1,4 +1,6 @@
-//! Native window and platform-event foundation for the Krust editor.
+//! Native window and WGPU presentation foundation for the Krust editor.
+
+use std::sync::Arc;
 
 use winit::{
     event::{ElementState, Event, WindowEvent},
@@ -7,20 +9,32 @@ use winit::{
     window::WindowBuilder,
 };
 
+use krust_render::{FrameSize, Renderer, WgpuRenderer};
 use krust_runtime::{InputState, Key};
 
-/// Starts the native editor window and forwards supported keyboard state.
-///
-/// This is the M5 platform shell only: rendering, egui panels and project loading
-/// are intentionally not part of this first window milestone.
+/// Starts the native editor window, presents WGPU frames and forwards keyboard state.
 pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoop::new()?;
-    let window = WindowBuilder::new()
-        .with_title("Krust Engine 2D")
-        .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0))
-        .build(&event_loop)?;
-
+    let window = Arc::new(
+        WindowBuilder::new()
+            .with_title("Krust Engine 2D")
+            .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0))
+            .build(&event_loop)?,
+    );
+    let instance = wgpu::Instance::default();
+    let surface = instance.create_surface(window.clone())?;
+    let physical_size = window.inner_size();
+    let initial_size = FrameSize {
+        width: physical_size.width.max(1),
+        height: physical_size.height.max(1),
+    };
+    let mut renderer = pollster::block_on(WgpuRenderer::new_for_surface(
+        instance,
+        surface,
+        initial_size,
+    ))?;
     let mut input = InputState::default();
+    window.request_redraw();
 
     event_loop.run(move |event, target| {
         target.set_control_flow(ControlFlow::Wait);
@@ -28,6 +42,11 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
         match event {
             Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
                 WindowEvent::CloseRequested => target.exit(),
+                WindowEvent::Resized(size) => {
+                    if size.width > 0 && size.height > 0 {
+                        window.request_redraw();
+                    }
+                }
                 WindowEvent::KeyboardInput { event, .. } => {
                     if let PhysicalKey::Code(code) = event.physical_key {
                         if let Some(key) = map_key(code) {
@@ -35,6 +54,8 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         if code == KeyCode::Escape && event.state == ElementState::Pressed {
                             target.exit();
+                        } else {
+                            window.request_redraw();
                         }
                     }
                 }
@@ -50,7 +71,23 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                         input.set_key(key, false);
                     }
                 }
-                WindowEvent::RedrawRequested => {}
+                WindowEvent::RedrawRequested => {
+                    let size = window.inner_size();
+                    if size.width > 0 && size.height > 0 {
+                        let frame_size = FrameSize {
+                            width: size.width,
+                            height: size.height,
+                        };
+                        let result = renderer
+                            .begin_frame(frame_size)
+                            .and_then(|()| renderer.submit(&[]))
+                            .and_then(|()| renderer.end_frame());
+                        if let Err(error) = result {
+                            eprintln!("Krust renderer error: {error}");
+                            target.exit();
+                        }
+                    }
+                }
                 _ => {}
             },
             Event::AboutToWait => {}
