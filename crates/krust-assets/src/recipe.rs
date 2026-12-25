@@ -22,6 +22,7 @@ pub struct FrameSize { pub width: u32, pub height: u32 }
 pub struct AnimationRecipe {
     pub name: String,
     pub fps: f32,
+    #[serde(rename = "loop")]
     pub looped: bool,
     pub frames: Vec<u32>,
 }
