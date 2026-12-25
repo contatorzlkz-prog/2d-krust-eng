@@ -29,7 +29,7 @@ Evitar draw call por sprite. Batching e atlas pertencem ao caminho normal.
 
 ## Integração inicial com runtime
 
-`krust-runtime::build_scene_batches` recebe bindings visuais explícitos por `EntityId`, aplica posição, rotação e escala da entidade e produz batches ordenados para `krust-render`. Entidades sem binding não são desenhadas; IDs de textura precisam estar registrados no backend. A resolução automática de assets e o componente persistente `SpriteRenderer` ainda não existem.
+`krust-runtime::build_scene_batches` recebe bindings visuais explícitos por `EntityId`, aplica posição, rotação e escala da entidade e produz batches ordenados para `krust-render`. Entidades sem binding não são desenhadas; IDs de textura precisam estar registrados no backend. `RuntimeSession::render` envia esses batches ao contrato `Renderer`, com tamanho de frame explícito e erros separados para sessão, preparação da cena e backend. O teste de integração usa `NullRenderer`, sem GPU. A resolução automática de assets e o componente persistente `SpriteRenderer` ainda não existem.
 
 ## Backend atual
 WgpuRenderer é um backend offscreen baseado em WGPU 0.19. Não cria janela nem apresenta uma surface. As texturas RGBA8 são registradas explicitamente por ID com register_texture_rgba8; o ID 0 é uma textura branca padrão. O sampler atual usa nearest-neighbor. O renderer aceita batches ordenados, aplica tint e alpha, permite redimensionar o alvo e expõe capture_rgba8() após um frame renderizado. A captura retorna pixels RGBA8 em ordem top-to-bottom, sem padding entre linhas.
