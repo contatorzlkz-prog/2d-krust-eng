@@ -6,6 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+krust-core = { path = "../krust-core" }
+krust-math = { path = "../krust-math" }
 krust-render = { path = "../krust-render" }
 krust-runtime = { path = "../krust-runtime" }
 egui = "0.27.2"
