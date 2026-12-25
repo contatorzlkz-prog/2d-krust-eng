@@ -121,7 +121,7 @@ impl Default for RuntimeSession {
 impl RuntimeSession {
     pub fn new(ticks_per_second: f64) -> Self {
         let rate = if ticks_per_second.is_finite() && ticks_per_second > 0.0 {
-            ticks_per_second
+            ticks_per_second.clamp(1.0, 1_000.0)
         } else {
             60.0
         };
@@ -158,6 +158,11 @@ impl RuntimeSession {
 
     pub fn tick_count(&self) -> u64 {
         self.tick_count
+    }
+
+    /// Fixed simulation step in seconds.
+    pub fn fixed_delta_seconds(&self) -> f64 {
+        self.fixed_delta
     }
 
     pub fn play(&mut self, edit_scene: &Scene) -> Result<(), RuntimeError> {
@@ -260,6 +265,28 @@ mod tests {
         );
         assert!(runtime.stop());
         assert_eq!(runtime.state(), RuntimeState::Stopped);
+    }
+
+    #[test]
+    fn tick_rate_is_finite_and_bounded() {
+        let too_slow = RuntimeSession::new(f64::MIN_POSITIVE);
+        let too_fast = RuntimeSession::new(f64::MAX);
+        let invalid = RuntimeSession::new(f64::NAN);
+        assert_eq!(too_slow.fixed_delta_seconds(), 1.0);
+        assert_eq!(too_fast.fixed_delta_seconds(), 0.001);
+        assert!((invalid.fixed_delta_seconds() - 1.0 / 60.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn play_cannot_start_twice_and_advance_requires_play() {
+        let scene = Scene::new();
+        let mut runtime = RuntimeSession::default();
+        assert_eq!(
+            runtime.advance(1.0 / 60.0, InputState::default(), &mut MoveRight),
+            Err(RuntimeError::NotRunning)
+        );
+        runtime.play(&scene).expect("first play");
+        assert_eq!(runtime.play(&scene), Err(RuntimeError::AlreadyRunning));
     }
 
     #[test]
