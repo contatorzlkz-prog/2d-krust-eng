@@ -146,6 +146,10 @@ impl TabViewer for EditorTabViewer<'_> {
         tab.title().into()
     }
 
+    fn clear_background(&self, tab: &Self::Tab) -> bool {
+        !matches!(tab, EditorTab::Viewport)
+    }
+
     fn ui(&mut self, ui: &mut Ui, tab: &mut Self::Tab) {
         match tab {
             EditorTab::Viewport => self.viewport(ui),
