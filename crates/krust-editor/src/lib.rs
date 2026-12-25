@@ -12,9 +12,7 @@ use std::{
 };
 
 use krust_core::{EntityId, SceneCommand};
-use krust_ipc::{
-    EditorRequest, EditorResponse, RequestEnvelope, SceneMutation,
-};
+use krust_ipc::{EditorRequest, EditorResponse, RequestEnvelope, SceneMutation};
 use krust_math::Vec2;
 use krust_render::{Camera2D, FrameSize, Renderer, WgpuRenderer};
 use krust_runtime::{build_scene_batches, GameLogic, InputState, Key};
@@ -288,10 +286,10 @@ fn start_ipc_server(
         thread::Builder::new()
             .name("krust-ipc-windows".to_owned())
             .spawn(move || {
-                let result = krust_ipc::transport::serve_named_pipe(
-                    "krust-editor",
-                    move |request| forward_ipc_request(&proxy, request),
-                );
+                let result =
+                    krust_ipc::transport::serve_named_pipe("krust-editor", move |request| {
+                        forward_ipc_request(&proxy, request)
+                    });
                 if let Err(error) = result {
                     eprintln!("Krust IPC server stopped: {error}");
                 }
@@ -312,15 +310,15 @@ fn forward_ipc_request(
     {
         return ipc_error("editor_unavailable", "editor event loop is unavailable");
     }
-    response
-        .recv()
-        .unwrap_or_else(|_| ipc_error("editor_unavailable", "editor did not answer the IPC request"))
+    response.recv().unwrap_or_else(|_| {
+        ipc_error(
+            "editor_unavailable",
+            "editor did not answer the IPC request",
+        )
+    })
 }
 
-fn handle_ipc_request(
-    document: &mut EditorDocument,
-    request: EditorRequest,
-) -> EditorResponse {
+fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> EditorResponse {
     match request {
         EditorRequest::GetStatus => EditorResponse::Status {
             is_running: document.runtime.is_running(),
