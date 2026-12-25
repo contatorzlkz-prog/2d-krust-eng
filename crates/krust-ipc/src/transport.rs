@@ -171,7 +171,9 @@ mod tests {
         let mut frame = encode_frame(&request()).expect("encode request");
         frame.extend_from_slice(&encode_frame(&request()).expect("encode second request"));
         writer.write_all(&frame).expect("write frames");
-        writer.shutdown(std::net::Shutdown::Write).expect("shutdown");
+        writer
+            .shutdown(std::net::Shutdown::Write)
+            .expect("shutdown");
         assert!(read_request(&mut reader).is_err());
     }
 
