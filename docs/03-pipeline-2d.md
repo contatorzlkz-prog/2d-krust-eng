@@ -12,7 +12,9 @@ Componentes iniciais:
 - AnimationPlayer: posterior.
 
 ## Coordenadas
-Definir convenção única antes do renderer. Recomendação inicial: X para direita, Y para baixo em espaço de tela, rotação em radianos e pixels como unidade de importação. Câmera converte mundo para viewport. Não confundir coordenadas do mundo com coordenadas UV.
+Convenção atual do renderer: X cresce para a direita e Y para baixo. SpriteDraw.position representa o canto superior esquerdo; size define largura e altura em unidades de mundo. A rotação é em radianos e ocorre ao redor do centro do sprite. source é um retângulo UV normalizado, independente das coordenadas de mundo.
+
+Camera2D.position é o centro da câmera, zoom escala os eixos e viewport define as dimensões em pixels. A conversão mundo/tela usa o centro do viewport como origem visual. Coordenadas NDC são geradas pelo backend WGPU após a conversão para tela.
 
 ## Renderização
 1. Coletar sprites visíveis.
@@ -25,13 +27,15 @@ Definir convenção única antes do renderer. Recomendação inicial: X para dir
 
 Evitar draw call por sprite. Batching e atlas pertencem ao caminho normal.
 
-## Backend
-Escolher no primeiro marco de render conforme compatibilidade, peso e suporte real. Não assumir que WGPU cobre GPUs antigas sem medir. Backend nulo deve permitir testes headless.
+## Backend atual
+WgpuRenderer é um backend offscreen baseado em WGPU 0.19. Não cria janela nem apresenta uma surface. As texturas RGBA8 são registradas explicitamente por ID com register_texture_rgba8; o ID 0 é uma textura branca padrão. O sampler atual usa nearest-neighbor. O renderer aceita batches ordenados, aplica tint e alpha, permite redimensionar o alvo e expõe capture_rgba8() após um frame renderizado. A captura retorna pixels RGBA8 em ordem top-to-bottom, sem padding entre linhas.
+
+NullRenderer permanece disponível para testes headless sem GPU. A inicialização e execução do WGPU ainda precisam de validação em hardware real; não assumir compatibilidade com GPUs antigas sem medir.
 
 ## Pixel art
-- Nearest-neighbor e linear como opções explícitas.
+- Nearest-neighbor e linear como opções explícitas; o backend WGPU atual usa nearest.
 - Preservar alfa e dimensão da fonte.
-- Snap-to-pixel opcional.
+- Snap-to-pixel opcional; ainda não implementado.
 - Mostrar resolução real e escala no editor.
 - Limites de textura dependem do backend e geram diagnóstico legível.
 
