@@ -583,7 +583,6 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
 }
 "#;
 
-
 #[cfg(test)]
 mod geometry_tests {
     use super::*;
@@ -606,7 +605,15 @@ mod geometry_tests {
     #[test]
     fn geometry_maps_top_left_sprite_to_expected_ndc_and_uv() {
         let camera = Camera2D::new(Vec2::new(100.0, 100.0));
-        let (vertices, indices) = build_geometry(&[sprite()], camera, FrameSize { width: 100, height: 100 }).expect("geometry");
+        let (vertices, indices) = build_geometry(
+            &[sprite()],
+            camera,
+            FrameSize {
+                width: 100,
+                height: 100,
+            },
+        )
+        .expect("geometry");
         assert_eq!(vertices.len(), 4);
         assert_eq!(indices, vec![0, 1, 2, 0, 2, 3]);
         let expected_positions = [[0.2, -0.4], [0.6, -0.4], [0.6, -0.6], [0.2, -0.6]];
@@ -627,7 +634,15 @@ mod geometry_tests {
         camera.zoom = Vec2::new(2.0, 2.0);
         let mut draw = sprite();
         draw.rotation_radians = std::f32::consts::FRAC_PI_2;
-        let (vertices, _) = build_geometry(&[draw], camera, FrameSize { width: 100, height: 100 }).expect("geometry");
+        let (vertices, _) = build_geometry(
+            &[draw],
+            camera,
+            FrameSize {
+                width: 100,
+                height: 100,
+            },
+        )
+        .expect("geometry");
         assert!((vertices[0].position[0] - 0.6).abs() < 1e-5);
         assert!((vertices[0].position[1] - 0.2).abs() < 1e-5);
     }
@@ -636,15 +651,32 @@ mod geometry_tests {
     fn geometry_rejects_non_finite_sprite_values() {
         let mut draw = sprite();
         draw.position.x = f32::NAN;
-        let result = build_geometry(&[draw], Camera2D::new(Vec2::new(100.0, 100.0)), FrameSize { width: 100, height: 100 });
-        assert!(matches!(result, Err(RenderError::Backend(message)) if message.contains("non-finite")));
+        let result = build_geometry(
+            &[draw],
+            Camera2D::new(Vec2::new(100.0, 100.0)),
+            FrameSize {
+                width: 100,
+                height: 100,
+            },
+        );
+        assert!(
+            matches!(result, Err(RenderError::Backend(message)) if message.contains("non-finite"))
+        );
     }
 
     #[test]
     fn geometry_skips_non_positive_sprite_sizes() {
         let mut draw = sprite();
         draw.size.x = 0.0;
-        let (vertices, indices) = build_geometry(&[draw], Camera2D::new(Vec2::new(100.0, 100.0)), FrameSize { width: 100, height: 100 }).expect("empty geometry");
+        let (vertices, indices) = build_geometry(
+            &[draw],
+            Camera2D::new(Vec2::new(100.0, 100.0)),
+            FrameSize {
+                width: 100,
+                height: 100,
+            },
+        )
+        .expect("empty geometry");
         assert!(vertices.is_empty());
         assert!(indices.is_empty());
     }
