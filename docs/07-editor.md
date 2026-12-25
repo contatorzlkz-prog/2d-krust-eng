@@ -32,7 +32,7 @@ Play/Stop usa runtime separado do estado de edição. Undo/Redo cobre estrutura 
 ## Incremental
 Primeiro viewport e hierarchy. Depois inspector, assets e painéis auxiliares. Não copiar toda a superfície de Godot ou Roblox na primeira versão.
 
+## Estado de plataforma (M5)
+O crate `krust-editor` cria uma janela nativa com `winit` 0.29, mantém a janela em `Arc` para a lifetime da surface e cria a surface com a mesma instância WGPU usada pelo renderer. O editor inicializa `WgpuRenderer::new_for_surface`, encaminha eventos de resize/teclado e solicita redraw sem loop contínuo em idle.
 
-## Estado inicial de plataforma (M5)
-
-O crate `krust-editor` fornece uma janela nativa via `winit` e mapeia teclado físico para os tipos de input do runtime. Fechar a janela encerra o event loop; perder foco libera as teclas mantidas. Esta etapa ainda não apresenta conteúdo gráfico nem integra o `WgpuRenderer`: viewport, surface, egui e docking serão adicionados separadamente.
+A janela já apresenta um frame limpo com fundo escuro via WGPU. A surface é redimensionada no próximo frame; eventos Lost/Outdated provocam reconfiguração. Ainda não há cena carregada, viewport interativo, egui, hierarchy, inspector ou docking. O renderer de surface não oferece captura direta; o backend offscreen mantém essa função.
