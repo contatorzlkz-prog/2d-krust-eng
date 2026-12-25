@@ -93,7 +93,9 @@ impl std::fmt::Display for RuntimeError {
         match self {
             Self::AlreadyRunning => write!(formatter, "runtime session is already running"),
             Self::NotRunning => write!(formatter, "runtime session is not running"),
-            Self::InvalidDelta => write!(formatter, "frame delta must be finite and non-negative"),
+            Self::InvalidDelta => {
+                write!(formatter, "frame delta must be finite and non-negative")
+            }
         }
     }
 }
@@ -134,7 +136,7 @@ impl RuntimeSession {
     }
 
     pub fn state(&self) -> RuntimeState {
-        if self.scene.is_some() {
+        if self.is_running() {
             RuntimeState::Running
         } else {
             RuntimeState::Stopped
@@ -193,9 +195,7 @@ impl RuntimeSession {
         self.accumulator += accepted_delta;
         let mut fixed_steps = 0;
 
-        while self.accumulator >= self.fixed_delta
-            && fixed_steps < self.max_steps_per_frame
-        {
+        while self.accumulator >= self.fixed_delta && fixed_steps < self.max_steps_per_frame {
             if let Some(scene) = self.scene.as_mut() {
                 game.fixed_update(scene, input, self.fixed_delta as f32);
             }
@@ -240,7 +240,12 @@ mod tests {
         let player = edit_scene.create_entity("Player");
         let mut runtime = RuntimeSession::default();
         runtime.play(&edit_scene).expect("play");
-        runtime.scene_mut().expect("runtime scene").entity_mut(player).expect("player").name = "Changed".into();
+        runtime
+            .scene_mut()
+            .expect("runtime scene")
+            .entity_mut(player)
+            .expect("player")
+            .name = "Changed".into();
         assert_eq!(edit_scene.entity(player).expect("editor player").name, "Player");
         assert!(runtime.stop());
         assert_eq!(runtime.state(), RuntimeState::Stopped);
@@ -255,10 +260,19 @@ mod tests {
         let mut game = MoveRight;
         let mut input = InputState::default();
         input.set_key(Key::Right, true);
-        let result = runtime.advance(1.0 / 30.0, input, &mut game).expect("advance");
+        let result = runtime
+            .advance(1.0 / 30.0, input, &mut game)
+            .expect("advance");
         assert_eq!(result.fixed_steps, 2);
         assert_eq!(runtime.tick_count(), 2);
-        let x = runtime.scene().expect("runtime scene").entity(krust_core::EntityId(1)).expect("player").transform.position.x;
+        let x = runtime
+            .scene()
+            .expect("runtime scene")
+            .entity(krust_core::EntityId(1))
+            .expect("player")
+            .transform
+            .position
+            .x;
         assert!((x - 100.0 / 30.0).abs() < 1e-5);
     }
 
@@ -267,7 +281,9 @@ mod tests {
         let scene = Scene::new();
         let mut runtime = RuntimeSession::default();
         runtime.play(&scene).expect("play");
-        let result = runtime.advance(1.0, InputState::default(), &mut MoveRight).expect("advance");
+        let result = runtime
+            .advance(1.0, InputState::default(), &mut MoveRight)
+            .expect("advance");
         assert_eq!(result.fixed_steps, 8);
         assert!(result.dropped_time > 0.0);
         assert!(result.interpolation_alpha >= 0.0 && result.interpolation_alpha < 1.0);
@@ -278,8 +294,14 @@ mod tests {
         let scene = Scene::new();
         let mut runtime = RuntimeSession::default();
         runtime.play(&scene).expect("play");
-        assert_eq!(runtime.advance(f64::NAN, InputState::default(), &mut MoveRight), Err(RuntimeError::InvalidDelta));
-        assert_eq!(runtime.advance(-0.1, InputState::default(), &mut MoveRight), Err(RuntimeError::InvalidDelta));
+        assert_eq!(
+            runtime.advance(f64::NAN, InputState::default(), &mut MoveRight),
+            Err(RuntimeError::InvalidDelta)
+        );
+        assert_eq!(
+            runtime.advance(-0.1, InputState::default(), &mut MoveRight),
+            Err(RuntimeError::InvalidDelta)
+        );
     }
 
     #[test]
