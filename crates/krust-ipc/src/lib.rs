@@ -1,12 +1,16 @@
 //! Versioned, transport-independent message contract for the local editor bridge.
 //!
-//! This crate deliberately contains no socket, pipe, process, or filesystem code.
-//! Transport implementations must enforce local-user permissions independently.
+//! This crate deliberately keeps transport implementations separate from the
+//! message contract. Transport implementations must enforce local-user
+//! permissions independently.
 
 use krust_core::{EntityId, Transform2};
 use serde::{Deserialize, Serialize};
 
 #[cfg(unix)]
+pub mod transport;
+#[cfg(windows)]
+#[path = "transport_windows.rs"]
 pub mod transport;
 
 pub const PROTOCOL_VERSION: u16 = 1;
