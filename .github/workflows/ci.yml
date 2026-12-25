@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    name: Check workspace
+    name: Check workspace (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,3 +26,21 @@ jobs:
         run: cargo test --workspace
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+  check-windows-ipc:
+    name: Check Windows IPC
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check IPC crate
+        run: cargo check -p krust-ipc --all-targets
+      - name: Run IPC tests
+        run: cargo test -p krust-ipc
+      - name: Clippy IPC
+        run: cargo clippy -p krust-ipc --all-targets -- -D warnings
