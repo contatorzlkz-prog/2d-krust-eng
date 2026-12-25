@@ -10,7 +10,7 @@ use crate::{
 };
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 
@@ -129,6 +129,7 @@ impl IntoEnvelope for EditorResponse {
 mod tests {
     use super::*;
     use crate::{EditorRequest, SceneMutation};
+    use std::os::unix::fs::FileTypeExt;
     use std::os::unix::net::UnixStream;
     use std::sync::atomic::{AtomicU64, Ordering};
 
