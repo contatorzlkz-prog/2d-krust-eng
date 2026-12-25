@@ -38,7 +38,6 @@ impl InputState {
             self.down |= mask;
         } else if !is_down && was_down {
             self.just_released |= mask;
-            self.just_pressed &= !mask;
             self.down &= !mask;
         }
     }
@@ -110,6 +109,7 @@ pub struct RuntimeSession {
     max_frame_delta: f64,
     max_steps_per_frame: u32,
     tick_count: u64,
+    pending_input: InputState,
 }
 
 impl Default for RuntimeSession {
@@ -132,6 +132,7 @@ impl RuntimeSession {
             max_frame_delta: 0.25,
             max_steps_per_frame: 8,
             tick_count: 0,
+            pending_input: InputState::default(),
         }
     }
 
@@ -166,6 +167,7 @@ impl RuntimeSession {
         self.scene = Some(edit_scene.clone());
         self.accumulator = 0.0;
         self.tick_count = 0;
+        self.pending_input = InputState::default();
         Ok(())
     }
 
@@ -174,6 +176,7 @@ impl RuntimeSession {
         let was_running = self.scene.take().is_some();
         self.accumulator = 0.0;
         self.tick_count = 0;
+        self.pending_input = InputState::default();
         was_running
     }
 
@@ -190,6 +193,10 @@ impl RuntimeSession {
             return Err(RuntimeError::InvalidDelta);
         }
 
+        self.pending_input.down = input.down;
+        self.pending_input.just_pressed |= input.just_pressed;
+        self.pending_input.just_released |= input.just_released;
+
         let accepted_delta = frame_delta.min(self.max_frame_delta);
         let mut dropped_time = frame_delta - accepted_delta;
         self.accumulator += accepted_delta;
@@ -197,8 +204,9 @@ impl RuntimeSession {
 
         while self.accumulator >= self.fixed_delta && fixed_steps < self.max_steps_per_frame {
             if let Some(scene) = self.scene.as_mut() {
-                game.fixed_update(scene, input, self.fixed_delta as f32);
+                game.fixed_update(scene, self.pending_input, self.fixed_delta as f32);
             }
+            self.pending_input.begin_frame();
             self.accumulator -= self.fixed_delta;
             fixed_steps += 1;
             self.tick_count = self.tick_count.saturating_add(1);
@@ -302,6 +310,53 @@ mod tests {
             runtime.advance(-0.1, InputState::default(), &mut MoveRight),
             Err(RuntimeError::InvalidDelta)
         );
+    }
+
+
+    struct CountPresses(u32);
+
+    impl GameLogic for CountPresses {
+        fn fixed_update(&mut self, _scene: &mut Scene, input: InputState, _delta_seconds: f32) {
+            if input.just_pressed(Key::Space) {
+                self.0 += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn input_edges_wait_for_a_tick_and_fire_only_once() {
+        let scene = Scene::new();
+        let mut runtime = RuntimeSession::default();
+        runtime.play(&scene).expect("play");
+        let mut game = CountPresses(0);
+        let mut input = InputState::default();
+        input.set_key(Key::Space, true);
+
+        assert_eq!(
+            runtime.advance(1.0 / 120.0, input, &mut game).expect("first frame").fixed_steps,
+            0
+        );
+        input.begin_frame();
+        assert_eq!(
+            runtime.advance(1.0 / 120.0, input, &mut game).expect("second frame").fixed_steps,
+            1
+        );
+        assert_eq!(game.0, 1);
+    }
+
+    #[test]
+    fn input_edge_is_not_repeated_during_catch_up_ticks() {
+        let scene = Scene::new();
+        let mut runtime = RuntimeSession::default();
+        runtime.play(&scene).expect("play");
+        let mut game = CountPresses(0);
+        let mut input = InputState::default();
+        input.set_key(Key::Space, true);
+
+        runtime
+            .advance(1.0 / 30.0, input, &mut game)
+            .expect("advance");
+        assert_eq!(game.0, 1);
     }
 
     #[test]
