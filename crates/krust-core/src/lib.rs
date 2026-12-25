@@ -105,6 +105,7 @@ impl std::error::Error for SceneLoadError {
 #[cfg(test)]
 mod tests {
     use super::{EntityId, Scene};
+    use krust_math::Vec2;
 
     #[test]
     fn entity_ids_are_stable_and_monotonic() {
