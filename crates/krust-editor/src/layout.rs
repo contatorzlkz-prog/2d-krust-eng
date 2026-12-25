@@ -230,7 +230,7 @@ impl EditorTabViewer<'_> {
                 painter.rect_stroke(
                     egui::Rect::from_min_size(top_left, size).expand(3.0),
                     1.0,
-                    egui::Stroke::new(1.0, egui::Color32::from_rgb(70, 185, 220)),
+                    egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(70, 185, 220)),
                 );
             }
         }
