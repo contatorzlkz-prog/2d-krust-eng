@@ -1,0 +1,298 @@
+//! Small, editor-independent runtime session and fixed-step game loop.
+
+use krust_core::Scene;
+
+/// Keyboard keys exposed by the platform adapter to gameplay.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum Key {
+    Left = 0,
+    Right = 1,
+    Up = 2,
+    Down = 3,
+    Space = 4,
+    Escape = 5,
+}
+
+impl Key {
+    const fn mask(self) -> u16 {
+        1_u16 << (self as u8)
+    }
+}
+
+/// Immutable input snapshot for one rendered frame.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct InputState {
+    down: u16,
+    just_pressed: u16,
+    just_released: u16,
+}
+
+impl InputState {
+    pub fn set_key(&mut self, key: Key, is_down: bool) {
+        let mask = key.mask();
+        let was_down = self.down & mask != 0;
+        if is_down && !was_down {
+            self.just_pressed |= mask;
+            self.just_released &= !mask;
+            self.down |= mask;
+        } else if !is_down && was_down {
+            self.just_released |= mask;
+            self.just_pressed &= !mask;
+            self.down &= !mask;
+        }
+    }
+
+    pub const fn is_down(self, key: Key) -> bool {
+        self.down & key.mask() != 0
+    }
+
+    pub const fn just_pressed(self, key: Key) -> bool {
+        self.just_pressed & key.mask() != 0
+    }
+
+    pub const fn just_released(self, key: Key) -> bool {
+        self.just_released & key.mask() != 0
+    }
+
+    /// Clears frame-edge events while preserving held keys.
+    pub fn begin_frame(&mut self) {
+        self.just_pressed = 0;
+        self.just_released = 0;
+    }
+}
+
+/// Gameplay logic updated at a fixed simulation frequency.
+pub trait GameLogic {
+    fn fixed_update(&mut self, scene: &mut Scene, input: InputState, delta_seconds: f32);
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuntimeState {
+    Stopped,
+    Running,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameAdvance {
+    pub fixed_steps: u32,
+    /// Fraction of the next fixed step, in the range [0, 1).
+    pub interpolation_alpha: f32,
+    pub dropped_time: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum RuntimeError {
+    AlreadyRunning,
+    NotRunning,
+    InvalidDelta,
+}
+
+impl std::fmt::Display for RuntimeError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AlreadyRunning => write!(formatter, "runtime session is already running"),
+            Self::NotRunning => write!(formatter, "runtime session is not running"),
+            Self::InvalidDelta => write!(formatter, "frame delta must be finite and non-negative"),
+        }
+    }
+}
+
+impl std::error::Error for RuntimeError {}
+
+/// Owns a disposable runtime copy of the edited scene.
+pub struct RuntimeSession {
+    scene: Option<Scene>,
+    accumulator: f64,
+    fixed_delta: f64,
+    max_frame_delta: f64,
+    max_steps_per_frame: u32,
+    tick_count: u64,
+}
+
+impl Default for RuntimeSession {
+    fn default() -> Self {
+        Self::new(60.0)
+    }
+}
+
+impl RuntimeSession {
+    pub fn new(ticks_per_second: f64) -> Self {
+        let rate = if ticks_per_second.is_finite() && ticks_per_second > 0.0 {
+            ticks_per_second
+        } else {
+            60.0
+        };
+        Self {
+            scene: None,
+            accumulator: 0.0,
+            fixed_delta: 1.0 / rate,
+            max_frame_delta: 0.25,
+            max_steps_per_frame: 8,
+            tick_count: 0,
+        }
+    }
+
+    pub fn state(&self) -> RuntimeState {
+        if self.scene.is_some() {
+            RuntimeState::Running
+        } else {
+            RuntimeState::Stopped
+        }
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.scene.is_some()
+    }
+
+    pub fn scene(&self) -> Option<&Scene> {
+        self.scene.as_ref()
+    }
+
+    pub fn scene_mut(&mut self) -> Option<&mut Scene> {
+        self.scene.as_mut()
+    }
+
+    pub fn tick_count(&self) -> u64 {
+        self.tick_count
+    }
+
+    pub fn play(&mut self, edit_scene: &Scene) -> Result<(), RuntimeError> {
+        if self.is_running() {
+            return Err(RuntimeError::AlreadyRunning);
+        }
+        self.scene = Some(edit_scene.clone());
+        self.accumulator = 0.0;
+        self.tick_count = 0;
+        Ok(())
+    }
+
+    /// Stops the game and discards runtime-only scene mutations.
+    pub fn stop(&mut self) -> bool {
+        let was_running = self.scene.take().is_some();
+        self.accumulator = 0.0;
+        self.tick_count = 0;
+        was_running
+    }
+
+    pub fn advance<G: GameLogic>(
+        &mut self,
+        frame_delta: f64,
+        input: InputState,
+        game: &mut G,
+    ) -> Result<FrameAdvance, RuntimeError> {
+        if !self.is_running() {
+            return Err(RuntimeError::NotRunning);
+        }
+        if !frame_delta.is_finite() || frame_delta < 0.0 {
+            return Err(RuntimeError::InvalidDelta);
+        }
+
+        let accepted_delta = frame_delta.min(self.max_frame_delta);
+        let mut dropped_time = frame_delta - accepted_delta;
+        self.accumulator += accepted_delta;
+        let mut fixed_steps = 0;
+
+        while self.accumulator >= self.fixed_delta
+            && fixed_steps < self.max_steps_per_frame
+        {
+            if let Some(scene) = self.scene.as_mut() {
+                game.fixed_update(scene, input, self.fixed_delta as f32);
+            }
+            self.accumulator -= self.fixed_delta;
+            fixed_steps += 1;
+            self.tick_count = self.tick_count.saturating_add(1);
+        }
+
+        if self.accumulator >= self.fixed_delta {
+            let retained = self.accumulator % self.fixed_delta;
+            dropped_time += self.accumulator - retained;
+            self.accumulator = retained;
+        }
+
+        Ok(FrameAdvance {
+            fixed_steps,
+            interpolation_alpha: (self.accumulator / self.fixed_delta) as f32,
+            dropped_time,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct MoveRight;
+
+    impl GameLogic for MoveRight {
+        fn fixed_update(&mut self, scene: &mut Scene, input: InputState, delta_seconds: f32) {
+            if input.is_down(Key::Right) {
+                if let Some(entity) = scene.entity_mut(krust_core::EntityId(1)) {
+                    entity.transform.position.x += 100.0 * delta_seconds;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn play_uses_a_copy_and_stop_discards_runtime_changes() {
+        let mut edit_scene = Scene::new();
+        let player = edit_scene.create_entity("Player");
+        let mut runtime = RuntimeSession::default();
+        runtime.play(&edit_scene).expect("play");
+        runtime.scene_mut().expect("runtime scene").entity_mut(player).expect("player").name = "Changed".into();
+        assert_eq!(edit_scene.entity(player).expect("editor player").name, "Player");
+        assert!(runtime.stop());
+        assert_eq!(runtime.state(), RuntimeState::Stopped);
+    }
+
+    #[test]
+    fn fixed_loop_runs_expected_number_of_ticks() {
+        let mut scene = Scene::new();
+        scene.create_entity("Player");
+        let mut runtime = RuntimeSession::default();
+        runtime.play(&scene).expect("play");
+        let mut game = MoveRight;
+        let mut input = InputState::default();
+        input.set_key(Key::Right, true);
+        let result = runtime.advance(1.0 / 30.0, input, &mut game).expect("advance");
+        assert_eq!(result.fixed_steps, 2);
+        assert_eq!(runtime.tick_count(), 2);
+        let x = runtime.scene().expect("runtime scene").entity(krust_core::EntityId(1)).expect("player").transform.position.x;
+        assert!((x - 100.0 / 30.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn excessive_frame_time_is_bounded() {
+        let scene = Scene::new();
+        let mut runtime = RuntimeSession::default();
+        runtime.play(&scene).expect("play");
+        let result = runtime.advance(1.0, InputState::default(), &mut MoveRight).expect("advance");
+        assert_eq!(result.fixed_steps, 8);
+        assert!(result.dropped_time > 0.0);
+        assert!(result.interpolation_alpha >= 0.0 && result.interpolation_alpha < 1.0);
+    }
+
+    #[test]
+    fn invalid_delta_is_rejected() {
+        let scene = Scene::new();
+        let mut runtime = RuntimeSession::default();
+        runtime.play(&scene).expect("play");
+        assert_eq!(runtime.advance(f64::NAN, InputState::default(), &mut MoveRight), Err(RuntimeError::InvalidDelta));
+        assert_eq!(runtime.advance(-0.1, InputState::default(), &mut MoveRight), Err(RuntimeError::InvalidDelta));
+    }
+
+    #[test]
+    fn input_tracks_edges_and_held_state() {
+        let mut input = InputState::default();
+        input.set_key(Key::Space, true);
+        assert!(input.is_down(Key::Space));
+        assert!(input.just_pressed(Key::Space));
+        input.begin_frame();
+        assert!(input.is_down(Key::Space));
+        assert!(!input.just_pressed(Key::Space));
+        input.set_key(Key::Space, false);
+        assert!(!input.is_down(Key::Space));
+        assert!(input.just_released(Key::Space));
+    }
+}
