@@ -235,6 +235,42 @@ impl WgpuRenderer {
         self.camera = camera;
     }
 
+    /// Exposes the device for native editor integrations sharing this renderer.
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    /// Exposes the queue for native editor integrations sharing this renderer.
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
+    }
+
+    /// Returns the format used by the active output surface.
+    pub fn output_format(&self) -> wgpu::TextureFormat {
+        self.target_format
+    }
+
+    /// Ends the current frame after allowing a UI renderer to draw over the game frame.
+    ///
+    /// The callback records its commands into the same encoder and may return additional
+    /// command buffers produced by the UI backend.
+    pub fn end_frame_with_overlay<F>(&mut self, overlay: F) -> Result<(), RenderError>
+    where
+        F: FnOnce(
+            &wgpu::Device,
+            &wgpu::Queue,
+            &wgpu::TextureView,
+            &mut wgpu::CommandEncoder,
+        ) -> Result<Vec<wgpu::CommandBuffer>, String>,
+    {
+        if !self.frame_open {
+            return Err(RenderError::Backend("begin_frame was not called".into()));
+        }
+        let result = self.render_with_overlay(overlay);
+        self.frame_open = false;
+        result
+    }
+
     pub fn register_texture_rgba8(
         &mut self,
         id: u64,
@@ -421,6 +457,18 @@ impl WgpuRenderer {
     }
 
     fn render(&mut self) -> Result<(), RenderError> {
+        self.render_with_overlay(|_, _, _, _| Ok(Vec::new()))
+    }
+
+    fn render_with_overlay<F>(&mut self, overlay: F) -> Result<(), RenderError>
+    where
+        F: FnOnce(
+            &wgpu::Device,
+            &wgpu::Queue,
+            &wgpu::TextureView,
+            &mut wgpu::CommandEncoder,
+        ) -> Result<Vec<wgpu::CommandBuffer>, String>,
+    {
         let mut draw_calls = Vec::with_capacity(self.batches.len());
         for batch in &self.batches {
             if !self.textures.contains_key(&batch.texture) {
@@ -514,7 +562,10 @@ impl WgpuRenderer {
                 pass.draw_indexed(0..*index_count, 0, 0..1);
             }
         }
-        self.queue.submit(Some(encoder.finish()));
+        let overlay_commands = overlay(&self.device, &self.queue, output_view, &mut encoder)
+            .map_err(|error| RenderError::Backend(format!("overlay renderer: {error}")))?;
+        self.queue
+            .submit(std::iter::once(encoder.finish()).chain(overlay_commands));
         if let Some(frame) = surface_frame {
             frame.present();
         }
