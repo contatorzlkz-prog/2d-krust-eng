@@ -6,5 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+krust-render = { path = "../krust-render" }
 krust-runtime = { path = "../krust-runtime" }
+pollster = "0.3"
+wgpu = "0.19"
 winit = "0.29"
