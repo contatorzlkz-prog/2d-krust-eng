@@ -352,11 +352,6 @@ impl WgpuRenderer {
     }
 
     pub fn capture_rgba8(&self) -> Result<CapturedFrame, RenderError> {
-        if self.surface.is_some() {
-            return Err(RenderError::Backend(
-                "direct surface frames cannot be captured; use an offscreen renderer".into(),
-            ));
-        }
         if !self.rendered {
             return Err(RenderError::Backend(
                 "no rendered frame is available".into(),
@@ -432,6 +427,19 @@ impl WgpuRenderer {
         }
         drop(mapped);
         buffer.unmap();
+        match self.target_format {
+            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => {}
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => {
+                for pixel in pixels.chunks_exact_mut(4) {
+                    pixel.swap(0, 2);
+                }
+            }
+            _ => {
+                return Err(RenderError::Backend(
+                    "viewport capture requires an RGBA8-compatible surface format".into(),
+                ));
+            }
+        }
         Ok(CapturedFrame {
             size: self.size,
             pixels,
@@ -531,6 +539,38 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Krust 2D frame encoder"),
             });
+        if surface_view.is_some() {
+            let mut capture_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Krust offscreen viewport capture pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.target_view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.075,
+                            g: 0.085,
+                            b: 0.105,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: None,
+            });
+            capture_pass.set_pipeline(&self.pipeline);
+            for (texture_id, vertex_buffer, index_buffer, index_count) in &draw_calls {
+                let texture = self.textures.get(texture_id).ok_or_else(|| {
+                    RenderError::Backend(format!("texture {texture_id} is not registered"))
+                })?;
+                capture_pass.set_bind_group(0, &texture.bind_group, &[]);
+                capture_pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+                capture_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                capture_pass.draw_indexed(0..*index_count, 0, 0..1);
+            }
+        }
+
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Krust 2D sprite pass"),
