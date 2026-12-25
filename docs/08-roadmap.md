@@ -31,10 +31,10 @@ M0 -> M1 -> M2 -> M3 -> M4 -> M5
 - qualidade visual revisada por capturas reais.
 
 ## Estado de implementação
-- M0: workspace e CI configurados; execução do CI ainda precisa ser confirmada.
+- M0: workspace e CI configurados; a execução mais recente do CI passou em formatação, compilação do workspace, testes e Clippy.
 - M1: base inicial de matemática e cena implementada; comandos, componentes completos e undo/redo ainda pendentes.
 - M2: importação PNG RGBA8, recipes de spritesheet versionadas/validadas e atlas shelf determinístico implementados. Formatos adicionais e integração no editor pendentes.
-- M3: câmera 2D, ordenação, batching, backend Null e backend wgpu offscreen implementados no código. O backend cria sprites texturizados, aplica tint/alpha, redimensiona o alvo e permite capturar RGBA8 em RAM com limite de 256 MiB. A criação do adaptador/dispositivo e a execução gráfica ainda não foram validadas em CI nem em GPU real; integração com janela/surface e captura visual do editor ficam para M5/M7. M3 permanece em validação.
+- M3: câmera 2D, ordenação, batching, backend Null e backend WGPU offscreen implementados. O backend cria sprites texturizados, aplica tint/alpha, redimensiona o alvo e permite capturar RGBA8 em RAM com limite de 256 MiB. Testes CPU-only cobrem geometria, UVs, câmera, rotação, dimensões não positivas e rejeição de valores não finitos. A criação do adaptador/dispositivo e a execução gráfica ainda não foram validadas em GPU real; integração com janela/surface e captura visual do editor ficam para M5/M7. M3 permanece em validação.
 
 ## Próximo passo
-Validar formatação, compilação e testes no CI; executar teste gráfico em hardware compatível. Depois iniciar runtime M4. Não marcar marcos concluídos sem evidências de CI e execução real.
+Executar os testes e o Clippy no CI após os testes de geometria. Validar o backend em GPU real antes de marcar M3 concluído. Depois iniciar runtime M4.
