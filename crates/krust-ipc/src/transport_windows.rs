@@ -151,7 +151,9 @@ fn normalize_pipe_name(name: &str) -> io::Result<String> {
     let suffix = name.strip_prefix(r"\\.\pipe\").unwrap_or(name);
     if suffix.is_empty()
         || suffix.len() > 180
-        || suffix.chars().any(|character| matches!(character, '\\' | '/' | ':'))
+        || suffix
+            .chars()
+            .any(|character| matches!(character, '\\' | '/' | ':'))
         || suffix == "."
         || suffix == ".."
     {
