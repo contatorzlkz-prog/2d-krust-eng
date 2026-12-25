@@ -5,9 +5,9 @@ pub mod layout;
 use std::{sync::Arc, time::{Duration, Instant}};
 
 use krust_core::EntityId;
-use krust_math::{Rect, Vec2};
-use krust_render::{Camera2D, Color, FrameSize, Renderer, WgpuRenderer};
-use krust_runtime::{build_scene_batches, GameLogic, InputState, Key, RuntimeSession};
+use krust_math::Vec2;
+use krust_render::{Camera2D, FrameSize, Renderer, WgpuRenderer};
+use krust_runtime::{build_scene_batches, GameLogic, InputState, Key};
 use winit::{
     event::{ElementState, Event, WindowEvent},
     event_loop::{ControlFlow, EventLoop},
