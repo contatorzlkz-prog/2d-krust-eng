@@ -55,14 +55,21 @@ pub enum EditorResponse {
         can_redo: bool,
     },
     Applied,
-    HistoryChanged { changed: bool },
-    CheckpointCreated { checkpoint_id: String },
+    HistoryChanged {
+        changed: bool,
+    },
+    CheckpointCreated {
+        checkpoint_id: String,
+    },
     ViewportCaptured {
         width: u32,
         height: u32,
         rgba8: Vec<u8>,
     },
-    Error { code: String, message: String },
+    Error {
+        code: String,
+        message: String,
+    },
 }
 
 /// Encodes one newline-delimited JSON frame, rejecting oversized payloads.
@@ -90,16 +97,14 @@ pub fn validate_request(envelope: &RequestEnvelope) -> Result<(), FrameError> {
         return Err(FrameError::UnsupportedVersion(envelope.protocol_version));
     }
     match &envelope.request {
-        EditorRequest::CaptureViewport { max_width, max_height }
-            if *max_width == 0 || *max_height == 0 =>
-        {
-            Err(FrameError::InvalidDimensions)
-        }
-        EditorRequest::CaptureViewport { max_width, max_height }
-            if *max_width > 4096 || *max_height > 4096 =>
-        {
-            Err(FrameError::InvalidDimensions)
-        }
+        EditorRequest::CaptureViewport {
+            max_width,
+            max_height,
+        } if *max_width == 0 || *max_height == 0 => Err(FrameError::InvalidDimensions),
+        EditorRequest::CaptureViewport {
+            max_width,
+            max_height,
+        } if *max_width > 4096 || *max_height > 4096 => Err(FrameError::InvalidDimensions),
         _ => Ok(()),
     }
 }
@@ -120,7 +125,9 @@ impl std::fmt::Display for FrameError {
             Self::UnsupportedVersion(version) => {
                 write!(formatter, "unsupported IPC protocol version: {version}")
             }
-            Self::InvalidDimensions => write!(formatter, "viewport dimensions must be between 1 and 4096"),
+            Self::InvalidDimensions => {
+                write!(formatter, "viewport dimensions must be between 1 and 4096")
+            }
         }
     }
 }
