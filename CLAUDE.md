@@ -1,0 +1,1 @@
+Leia e siga AGENTS.md e o documento específico da tarefa. Não leia nem reescreva o repositório inteiro sem necessidade. Antes de editar, apresente até 5 arquivos que pretende alterar. Faça mudanças pequenas, preserve APIs e valide com Cargo quando houver ambiente local. Nunca afirme testes não executados.
