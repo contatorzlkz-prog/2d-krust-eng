@@ -1,4 +1,8 @@
-//! Backend-independent 2D render preparation and a headless renderer.
+//! Backend-independent 2D render preparation and rendering backends.
+
+mod wgpu_backend;
+
+pub use wgpu_backend::{CapturedFrame, WgpuRenderer};
 
 use krust_math::{Rect, Vec2};
 
