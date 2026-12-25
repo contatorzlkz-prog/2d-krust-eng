@@ -1,4 +1,6 @@
-//! Native window and WGPU presentation foundation for the Krust editor.
+//! Native window, WGPU presentation and editor workspace foundation.
+
+pub mod layout;
 
 use std::sync::Arc;
 
