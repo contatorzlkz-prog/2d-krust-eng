@@ -26,35 +26,33 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
         target.set_control_flow(ControlFlow::Wait);
 
         match event {
-            Event::WindowEvent { window_id, event } if window_id == window.id() => {
-                match event {
-                    WindowEvent::CloseRequested => target.exit(),
-                    WindowEvent::KeyboardInput { event, .. } => {
-                        if let PhysicalKey::Code(code) = event.physical_key {
-                            if let Some(key) = map_key(code) {
-                                input.set_key(key, event.state == ElementState::Pressed);
-                            }
-                            if code == KeyCode::Escape && event.state == ElementState::Pressed {
-                                target.exit();
-                            }
+            Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
+                WindowEvent::CloseRequested => target.exit(),
+                WindowEvent::KeyboardInput { event, .. } => {
+                    if let PhysicalKey::Code(code) = event.physical_key {
+                        if let Some(key) = map_key(code) {
+                            input.set_key(key, event.state == ElementState::Pressed);
+                        }
+                        if code == KeyCode::Escape && event.state == ElementState::Pressed {
+                            target.exit();
                         }
                     }
-                    WindowEvent::Focused(false) => {
-                        for key in [
-                            Key::Left,
-                            Key::Right,
-                            Key::Up,
-                            Key::Down,
-                            Key::Space,
-                            Key::Escape,
-                        ] {
-                            input.set_key(key, false);
-                        }
-                    }
-                    WindowEvent::RedrawRequested => {}
-                    _ => {}
                 }
-            }
+                WindowEvent::Focused(false) => {
+                    for key in [
+                        Key::Left,
+                        Key::Right,
+                        Key::Up,
+                        Key::Down,
+                        Key::Space,
+                        Key::Escape,
+                    ] {
+                        input.set_key(key, false);
+                    }
+                }
+                WindowEvent::RedrawRequested => {}
+                _ => {}
+            },
             Event::AboutToWait => {}
             _ => {}
         }
@@ -74,7 +72,6 @@ fn map_key(code: KeyCode) -> Option<Key> {
         _ => None,
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
