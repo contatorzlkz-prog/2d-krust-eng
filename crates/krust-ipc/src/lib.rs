@@ -143,6 +143,9 @@ impl std::fmt::Display for FrameError {
             Self::InvalidDimensions => {
                 write!(formatter, "viewport dimensions must be between 1 and 4096")
             }
+            Self::InvalidCheckpointId => {
+                write!(formatter, "checkpoint ID must contain 1 to 64 bytes")
+            }
         }
     }
 }
@@ -170,6 +173,28 @@ mod tests {
                 },
             },
         }
+    }
+
+    #[test]
+    fn restore_checkpoint_rejects_empty_or_oversized_ids() {
+        let mut envelope = RequestEnvelope {
+            protocol_version: PROTOCOL_VERSION,
+            request_id: 7,
+            request: EditorRequest::RestoreCheckpoint {
+                checkpoint_id: String::new(),
+            },
+        };
+        assert!(matches!(
+            validate_request(&envelope),
+            Err(FrameError::InvalidCheckpointId)
+        ));
+        envelope.request = EditorRequest::RestoreCheckpoint {
+            checkpoint_id: "x".repeat(65),
+        };
+        assert!(matches!(
+            validate_request(&envelope),
+            Err(FrameError::InvalidCheckpointId)
+        ));
     }
 
     #[test]
