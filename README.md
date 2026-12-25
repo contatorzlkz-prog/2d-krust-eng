@@ -8,6 +8,7 @@ Engine 2D em Rust, nativa, leve e orientada a ferramentas para criação de jogo
 
 - [Visão e escopo](docs/00-visao-e-escopo.md)
 - [Arquitetura](docs/01-arquitetura.md)
+- [Decisões técnicas e stack](docs/09-decisoes-tecnicas.md)
 - [Crates e responsabilidades](docs/02-crates.md)
 - [Pipeline 2D](docs/03-pipeline-2d.md)
 - [Projetos e assets](docs/04-formato-projeto.md)
