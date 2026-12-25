@@ -60,7 +60,8 @@ impl EditorDocument {
     }
 
     pub fn create_entity(&mut self) {
-        let id = self.scene.create_entity(format!("Sprite {}", self.scene.len() + 1));
+        let next_number = self.scene.len() + 1;
+        let id = self.scene.create_entity(format!("Sprite {next_number}"));
         self.selected = Some(id);
     }
 
