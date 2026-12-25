@@ -1,10 +1,12 @@
 use std::{
     fs, io,
     path::{Component, Path, PathBuf},
-    sync::Arc,
+    sync::{atomic::{AtomicU64, Ordering}, Arc},
 };
 
-use krust_core::{Entity, Scene};
+use krust_core::{Entity, EntityId, Scene, Transform2};
+use krust_ipc::{EditorRequest, EditorResponse, RequestEnvelope, ResponseEnvelope, SceneMutation, PROTOCOL_VERSION};
+use krust_math::Vec2;
 use rmcp::{
     handler::server::wrapper::Parameters, schemars, tool, tool_router, transport::stdio, ServiceExt,
 };
@@ -16,6 +18,7 @@ const SCENE_LIMIT: u64 = 8 * 1024 * 1024;
 const TREE_ENTRY_LIMIT: usize = 1_000;
 const TREE_DEPTH_LIMIT: u8 = 8;
 const SCENE_FILE_LIMIT: usize = 1_000;
+static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone)]
 struct ProjectContext {
@@ -72,7 +75,8 @@ impl ProjectContext {
             "scene_count": scene_count,
             "root_name": self.root.file_name().and_then(|value| value.to_str()),
             "engine": "Krust 2D",
-            "mcp_read_only": true
+            "mcp_read_only": false,
+            "editor_bridge": "available_when_editor_is_running"
         })
     }
 
@@ -280,6 +284,66 @@ impl ProjectContext {
         Ok(canonical)
     }
 
+    fn editor_request(&self, request: EditorRequest) -> Value {
+        let envelope = RequestEnvelope {
+            protocol_version: PROTOCOL_VERSION,
+            request_id: NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed),
+            request,
+        };
+
+        let result: Result<ResponseEnvelope, String> = {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+                let state_dir = self.root.join(".krust");
+                let directory_metadata = match fs::symlink_metadata(&state_dir) {
+                    Ok(metadata) => metadata,
+                    Err(error) => return json!({"ok": false, "code": "editor_unavailable", "error": format!("editor IPC directory is unavailable: {error}")}),
+                };
+                if directory_metadata.file_type().is_symlink()
+                    || !directory_metadata.is_dir()
+                    || directory_metadata.permissions().mode() & 0o077 != 0
+                {
+                    return json!({"ok": false, "code": "ipc_path_rejected", "error": "editor IPC directory is not a private real directory"});
+                }
+                let socket = state_dir.join("editor.sock");
+                let socket_metadata = match fs::symlink_metadata(&socket) {
+                    Ok(metadata) => metadata,
+                    Err(error) => return json!({"ok": false, "code": "editor_unavailable", "error": format!("editor is not running or its socket is unavailable: {error}")}),
+                };
+                if !socket_metadata.file_type().is_socket() {
+                    return json!({"ok": false, "code": "ipc_path_rejected", "error": "editor IPC endpoint is not a Unix socket"});
+                }
+                krust_ipc::transport::exchange_unix(&socket, &envelope)
+                    .map_err(|error| error.to_string())
+            }
+            #[cfg(windows)]
+            {
+                krust_ipc::transport::exchange_named_pipe("krust-editor", &envelope)
+                    .map_err(|error| error.to_string())
+            }
+            #[cfg(not(any(unix, windows)))]
+            {
+                Err("editor IPC is unsupported on this platform".to_owned())
+            }
+        };
+
+        match result {
+            Ok(response) => match response.response {
+                EditorResponse::Status { is_running, entity_count, can_undo, can_redo } => json!({
+                    "ok": true, "is_running": is_running, "entity_count": entity_count,
+                    "can_undo": can_undo, "can_redo": can_redo
+                }),
+                EditorResponse::Applied => json!({"ok": true}),
+                EditorResponse::HistoryChanged { changed } => json!({"ok": true, "changed": changed}),
+                EditorResponse::CheckpointCreated { checkpoint_id } => json!({"ok": true, "checkpoint_id": checkpoint_id}),
+                EditorResponse::ViewportCaptured { width, height, rgba8 } => json!({"ok": true, "width": width, "height": height, "rgba8": rgba8}),
+                EditorResponse::Error { code, message } => json!({"ok": false, "code": code, "error": message}),
+            },
+            Err(error) => json!({"ok": false, "code": "editor_unavailable", "error": error}),
+        }
+    }
+
     fn count_scene_files(&self) -> usize {
         let mut files = Vec::new();
         if let Ok(directory) = self.resolve_directory("scenes") {
@@ -433,6 +497,42 @@ struct SceneInspectParams {
     path: String,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct EntityIdParams {
+    /// ID numérico da entidade retornado por scene_inspect ou pelo editor.
+    id: u64,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct CreateEntityParams {
+    /// Nome da nova entidade.
+    name: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct SetEntityNameParams {
+    /// ID numérico da entidade.
+    id: u64,
+    /// Novo nome da entidade.
+    name: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct SetEntityTransformParams {
+    /// ID numérico da entidade.
+    id: u64,
+    /// Posição horizontal em unidades do mundo.
+    position_x: f32,
+    /// Posição vertical em unidades do mundo.
+    position_y: f32,
+    /// Rotação em radianos.
+    rotation_radians: f32,
+    /// Escala horizontal.
+    scale_x: f32,
+    /// Escala vertical.
+    scale_y: f32,
+}
+
 #[derive(Clone)]
 struct KrustMcp {
     project: Arc<ProjectContext>,
@@ -471,6 +571,67 @@ impl KrustMcp {
     fn read_diagnostics(&self) -> String {
         encode(self.project.read_diagnostics())
     }
+
+    #[tool(description = "Consulta o estado da instância do editor Krust em execução. Requer o editor aberto na raiz deste projeto.")]
+    fn editor_get_status(&self) -> String {
+        encode(self.project.editor_request(EditorRequest::GetStatus))
+    }
+
+    #[tool(description = "Cria uma entidade na cena aberta do editor. A alteração entra no histórico Undo/Redo.")]
+    fn editor_create_entity(&self, Parameters(params): Parameters<CreateEntityParams>) -> String {
+        encode(self.project.editor_request(EditorRequest::ApplyMutation {
+            mutation: SceneMutation::CreateEntity { name: params.name },
+        }))
+    }
+
+    #[tool(description = "Exclui uma entidade da cena aberta. Operação destrutiva: use somente quando o usuário tiver solicitado ou confirmado a exclusão.")]
+    fn editor_delete_entity(&self, Parameters(params): Parameters<EntityIdParams>) -> String {
+        encode(self.project.editor_request(EditorRequest::ApplyMutation {
+            mutation: SceneMutation::DeleteEntity { id: EntityId(params.id) },
+        }))
+    }
+
+    #[tool(description = "Altera o nome de uma entidade na cena aberta do editor. A alteração entra no histórico Undo/Redo.")]
+    fn editor_set_entity_name(&self, Parameters(params): Parameters<SetEntityNameParams>) -> String {
+        encode(self.project.editor_request(EditorRequest::ApplyMutation {
+            mutation: SceneMutation::SetName { id: EntityId(params.id), name: params.name },
+        }))
+    }
+
+    #[tool(description = "Altera posição, rotação e escala de uma entidade. Valores não finitos são rejeitados pelo domínio da engine.")]
+    fn editor_set_entity_transform(&self, Parameters(params): Parameters<SetEntityTransformParams>) -> String {
+        encode(self.project.editor_request(EditorRequest::ApplyMutation {
+            mutation: SceneMutation::SetTransform {
+                id: EntityId(params.id),
+                transform: Transform2 {
+                    position: Vec2::new(params.position_x, params.position_y),
+                    rotation_radians: params.rotation_radians,
+                    scale: Vec2::new(params.scale_x, params.scale_y),
+                },
+            },
+        }))
+    }
+
+    #[tool(description = "Desfaz a última alteração da cena no histórico compartilhado com o editor.")]
+    fn editor_undo(&self) -> String {
+        encode(self.project.editor_request(EditorRequest::Undo))
+    }
+
+    #[tool(description = "Refaz a última alteração desfeita no histórico compartilhado com o editor.")]
+    fn editor_redo(&self) -> String {
+        encode(self.project.editor_request(EditorRequest::Redo))
+    }
+
+    #[tool(description = "Inicia o runtime Play da cena aberta no editor.")]
+    fn editor_play(&self) -> String {
+        encode(self.project.editor_request(EditorRequest::Play))
+    }
+
+    #[tool(description = "Encerra o runtime Play e retorna ao modo de edição.")]
+    fn editor_stop(&self) -> String {
+        encode(self.project.editor_request(EditorRequest::Stop))
+    }
+
 }
 
 fn encode(value: Value) -> String {
