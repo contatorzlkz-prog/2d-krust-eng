@@ -774,6 +774,27 @@ mod tests {
     }
 
     #[test]
+    fn project_info_reports_mutation_capability() {
+        let root = temporary_project();
+        let project = ProjectContext::open(&root).expect("open project");
+        let info = project.project_get_info();
+        assert_eq!(info["mcp_read_only"], false);
+        assert_eq!(info["editor_bridge"], "available_when_editor_is_running");
+        fs::remove_dir_all(root).expect("remove fixture");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn editor_request_reports_missing_local_endpoint() {
+        let root = temporary_project();
+        let project = ProjectContext::open(&root).expect("open project");
+        let result = project.editor_request(EditorRequest::GetStatus);
+        assert_eq!(result["ok"], false);
+        assert_eq!(result["code"], "editor_unavailable");
+        fs::remove_dir_all(root).expect("remove fixture");
+    }
+
+    #[test]
     fn project_tree_hides_build_and_git_directories() {
         let root = temporary_project();
         fs::create_dir_all(root.join(".git")).expect("create git dir");
