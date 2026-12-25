@@ -225,13 +225,14 @@ impl SceneHistory {
         let Some(command) = self.undo.pop() else {
             return Ok(false);
         };
+        let retry = command.clone();
         match command.apply(scene) {
             Ok(inverse) => {
                 self.redo.push(inverse);
                 Ok(true)
             }
             Err(error) => {
-                self.undo.push(command);
+                self.undo.push(retry);
                 Err(error)
             }
         }
@@ -241,13 +242,14 @@ impl SceneHistory {
         let Some(command) = self.redo.pop() else {
             return Ok(false);
         };
+        let retry = command.clone();
         match command.apply(scene) {
             Ok(inverse) => {
                 self.undo.push(inverse);
                 Ok(true)
             }
             Err(error) => {
-                self.redo.push(command);
+                self.redo.push(retry);
                 Err(error)
             }
         }
