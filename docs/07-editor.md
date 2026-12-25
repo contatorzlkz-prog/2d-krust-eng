@@ -31,3 +31,8 @@ Play/Stop usa runtime separado do estado de edição. Undo/Redo cobre estrutura 
 
 ## Incremental
 Primeiro viewport e hierarchy. Depois inspector, assets e painéis auxiliares. Não copiar toda a superfície de Godot ou Roblox na primeira versão.
+
+
+## Estado inicial de plataforma (M5)
+
+O crate `krust-editor` fornece uma janela nativa via `winit` e mapeia teclado físico para os tipos de input do runtime. Fechar a janela encerra o event loop; perder foco libera as teclas mantidas. Esta etapa ainda não apresenta conteúdo gráfico nem integra o `WgpuRenderer`: viewport, surface, egui e docking serão adicionados separadamente.
