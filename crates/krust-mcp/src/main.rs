@@ -565,6 +565,14 @@ struct CheckpointIdParams {
     checkpoint_id: String,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct ViewportCaptureParams {
+    /// Maximum output width in pixels (1 to 4096; the editor caps output at 640).
+    max_width: u32,
+    /// Maximum output height in pixels (1 to 4096; the editor caps output at 640).
+    max_height: u32,
+}
+
 #[derive(Clone)]
 struct KrustMcp {
     project: Arc<ProjectContext>,
@@ -695,6 +703,17 @@ impl KrustMcp {
                     checkpoint_id: params.checkpoint_id,
                 }),
         )
+    }
+
+    #[tool(description = "Captura a última imagem renderizada da viewport em memória, em RGBA8. A imagem é reduzida para caber nos limites solicitados e nunca excede 640x640. Retorna largura, altura e bytes RGBA.")]
+    fn editor_capture_viewport(
+        &self,
+        Parameters(params): Parameters<ViewportCaptureParams>,
+    ) -> String {
+        encode(self.project.editor_request(EditorRequest::CaptureViewport {
+            max_width: params.max_width,
+            max_height: params.max_height,
+        }))
     }
 
     #[tool(description = "Inicia o runtime Play da cena aberta no editor.")]
