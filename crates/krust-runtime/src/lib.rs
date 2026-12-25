@@ -4,7 +4,27 @@ mod scene_render;
 
 pub use scene_render::{build_scene_batches, SceneRenderError, SpriteBinding};
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum RuntimeRenderError {
+    NotRunning,
+    Scene(SceneRenderError),
+    Renderer(RenderError),
+}
+
+impl std::fmt::Display for RuntimeRenderError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotRunning => write!(formatter, "runtime session is not running"),
+            Self::Scene(error) => write!(formatter, "scene render preparation failed: {error}"),
+            Self::Renderer(error) => write!(formatter, "rendering failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for RuntimeRenderError {}
+
 use krust_core::Scene;
+use krust_render::{FrameSize, RenderError, Renderer};
 
 /// Keyboard keys exposed by the platform adapter to gameplay.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -169,6 +189,27 @@ impl RuntimeSession {
         self.fixed_delta
     }
 
+    /// Renders the current runtime scene through the selected backend.
+    /// Sprite texture IDs must already be registered with that renderer.
+    pub fn render<R: Renderer>(
+        &self,
+        size: FrameSize,
+        bindings: &[SpriteBinding],
+        renderer: &mut R,
+    ) -> Result<(), RuntimeRenderError> {
+        let scene = self.scene.as_ref().ok_or(RuntimeRenderError::NotRunning)?;
+        let batches = build_scene_batches(scene, bindings).map_err(RuntimeRenderError::Scene)?;
+        renderer
+            .begin_frame(size)
+            .map_err(RuntimeRenderError::Renderer)?;
+        renderer
+            .submit(&batches)
+            .map_err(RuntimeRenderError::Renderer)?;
+        renderer
+            .end_frame()
+            .map_err(RuntimeRenderError::Renderer)
+    }
+
     pub fn play(&mut self, edit_scene: &Scene) -> Result<(), RuntimeError> {
         if self.is_running() {
             return Err(RuntimeError::AlreadyRunning);
@@ -269,6 +310,38 @@ mod tests {
         );
         assert!(runtime.stop());
         assert_eq!(runtime.state(), RuntimeState::Stopped);
+    }
+
+    #[test]
+    fn runtime_scene_can_be_rendered_headlessly() {
+        use krust_math::{Rect, Vec2};
+        use krust_render::{Color, NullRenderer};
+
+        let mut scene = Scene::new();
+        let player = scene.create_entity("Player");
+        let mut runtime = RuntimeSession::default();
+        runtime.play(&scene).expect("play");
+        let bindings = [SpriteBinding {
+            entity: player,
+            texture: 0,
+            size: Vec2::new(16.0, 16.0),
+            source: Rect::new(Vec2::ZERO, Vec2::ONE),
+            tint: Color::WHITE,
+            layer: 0,
+            z_index: 0,
+        }];
+        let mut renderer = NullRenderer::default();
+
+        runtime
+            .render(
+                FrameSize { width: 320, height: 180 },
+                &bindings,
+                &mut renderer,
+            )
+            .expect("render runtime scene");
+
+        assert_eq!(renderer.frame_count(), 1);
+        assert_eq!(renderer.last_batches().len(), 1);
     }
 
     #[test]
