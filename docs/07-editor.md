@@ -1,0 +1,33 @@
+# 07 — Editor e experiência visual
+
+## Layout
+```text
+┌────────────────────────────────────────────────────────────────┐
+│ Projeto  Cena  Jogo  Assets                         Play Pause Stop│
+├──────────────┬───────────────────────────────────┬───────────────┤
+│ Hierarquia   │                                   │ Inspetor      │
+│ Cena         │             Viewport 2D           │ Propriedades  │
+│              │                                   │               │
+├──────────────┤                                   ├───────────────┤
+│ Arquivos     │                                   │ Assets        │
+│ Scripts      │                                   │               │
+├──────────────┴───────────────────────────────────┴───────────────┤
+│ Diagnósticos / Importação / Build / Saída                        │
+└────────────────────────────────────────────────────────────────┘
+```
+
+## Navegação
+- Hierarquia com expand/collapse, busca, drag-and-drop e menu de contexto.
+- Arquivos mostra estrutura real sem cache/temp.
+- Inspector baseado em schemas de componentes.
+- Viewport com pan, zoom, seleção, gizmos e snap.
+- Painel inferior recolhível para erros, import, validação e saída.
+
+## Identidade
+Tema escuro sóbrio, superfícies contrastantes, acento azul/ciano moderado, ícones vetoriais consistentes, tipografia legível e painéis redimensionáveis. Evitar neon, glow, glassmorphism, cards gigantes e visual de dashboard web.
+
+## Interação
+Play/Stop usa runtime separado do estado de edição. Undo/Redo cobre estrutura e propriedades. Mudanças MCP têm indicação discreta de origem. Idle sem redesenho contínuo quando o backend suportar eventos. Atalhos serão documentados depois.
+
+## Incremental
+Primeiro viewport e hierarchy. Depois inspector, assets e painéis auxiliares. Não copiar toda a superfície de Godot ou Roblox na primeira versão.
