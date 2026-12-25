@@ -379,7 +379,10 @@ fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> 
             if document.restore_checkpoint(&checkpoint_id) {
                 EditorResponse::CheckpointRestored
             } else {
-                ipc_error("checkpoint_not_found", "checkpoint does not exist or has expired")
+                ipc_error(
+                    "checkpoint_not_found",
+                    "checkpoint does not exist or has expired",
+                )
             }
         }
         EditorRequest::CaptureViewport { .. } => ipc_error(
@@ -557,7 +560,8 @@ mod tests {
     #[test]
     fn ipc_checkpoint_can_restore_scene_and_history_snapshot() {
         let mut document = EditorDocument::default();
-        let checkpoint_id = match handle_ipc_request(&mut document, EditorRequest::CreateCheckpoint) {
+        let checkpoint_id = match handle_ipc_request(&mut document, EditorRequest::CreateCheckpoint)
+        {
             EditorResponse::CheckpointCreated { checkpoint_id } => checkpoint_id,
             response => panic!("unexpected checkpoint response: {response:?}"),
         };
