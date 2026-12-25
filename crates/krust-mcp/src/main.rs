@@ -687,12 +687,16 @@ impl KrustMcp {
         encode(self.project.editor_request(EditorRequest::Redo))
     }
 
-    #[tool(description = "Cria um checkpoint em memória da cena base e do histórico Undo/Redo. Até 16 checkpoints recentes são mantidos; cada cena tem limite de 8 MiB. Retorna um ID para editor_restore_checkpoint.")]
+    #[tool(
+        description = "Cria um checkpoint em memória da cena base e do histórico Undo/Redo. Até 16 checkpoints recentes são mantidos; cada cena tem limite de 8 MiB. Retorna um ID para editor_restore_checkpoint."
+    )]
     fn editor_create_checkpoint(&self) -> String {
         encode(self.project.editor_request(EditorRequest::CreateCheckpoint))
     }
 
-    #[tool(description = "Restaura a cena base, seleção e histórico Undo/Redo de um checkpoint em memória. O runtime Play é encerrado. Checkpoints antigos podem expirar quando o limite é excedido.")]
+    #[tool(
+        description = "Restaura a cena base, seleção e histórico Undo/Redo de um checkpoint em memória. O runtime Play é encerrado. Checkpoints antigos podem expirar quando o limite é excedido."
+    )]
     fn editor_restore_checkpoint(
         &self,
         Parameters(params): Parameters<CheckpointIdParams>,
@@ -705,7 +709,9 @@ impl KrustMcp {
         )
     }
 
-    #[tool(description = "Captura a última imagem renderizada da viewport em memória, em RGBA8. A imagem é reduzida para caber nos limites solicitados e nunca excede 640x640. Retorna largura, altura e bytes RGBA.")]
+    #[tool(
+        description = "Captura a última imagem renderizada da viewport em memória, em RGBA8. A imagem é reduzida para caber nos limites solicitados e nunca excede 640x640. Retorna largura, altura e bytes RGBA."
+    )]
     fn editor_capture_viewport(
         &self,
         Parameters(params): Parameters<ViewportCaptureParams>,
