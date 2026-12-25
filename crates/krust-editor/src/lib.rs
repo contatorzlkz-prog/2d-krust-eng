@@ -14,7 +14,7 @@ use std::{
 use krust_core::{EntityId, SceneCommand};
 use krust_ipc::{EditorRequest, EditorResponse, RequestEnvelope, SceneMutation};
 use krust_math::Vec2;
-use krust_render::{Camera2D, FrameSize, Renderer, WgpuRenderer};
+use krust_render::{Camera2D, CapturedFrame, FrameSize, Renderer, WgpuRenderer};
 use krust_runtime::{build_scene_batches, GameLogic, InputState, Key};
 use winit::{
     event::{ElementState, Event, WindowEvent},
@@ -409,10 +409,27 @@ fn capture_viewport_response(
         Ok(frame) => frame,
         Err(error) => return ipc_error("capture_failed", &error.to_string()),
     };
-    let max_width = max_width.min(MAX_IPC_CAPTURE_DIMENSION);
-    let max_height = max_height.min(MAX_IPC_CAPTURE_DIMENSION);
+    resize_capture_frame(
+        frame,
+        max_width.min(MAX_IPC_CAPTURE_DIMENSION),
+        max_height.min(MAX_IPC_CAPTURE_DIMENSION),
+    )
+}
+
+fn resize_capture_frame(
+    frame: CapturedFrame,
+    max_width: u32,
+    max_height: u32,
+) -> EditorResponse {
     if max_width == 0 || max_height == 0 {
         return ipc_error("invalid_dimensions", "capture dimensions must be positive");
+    }
+    let expected_bytes = frame.size.width as usize * frame.size.height as usize * 4;
+    if frame.size.width == 0
+        || frame.size.height == 0
+        || frame.pixels.len() != expected_bytes
+    {
+        return ipc_error("capture_failed", "captured frame has invalid dimensions or byte length");
     }
     let scale = (max_width as f32 / frame.size.width as f32)
         .min(max_height as f32 / frame.size.height as f32)
@@ -429,10 +446,52 @@ fn capture_viewport_response(
             rgba8[target..target + 4].copy_from_slice(&frame.pixels[source..source + 4]);
         }
     }
-    EditorResponse::ViewportCaptured {
-        width,
-        height,
-        rgba8,
+    EditorResponse::ViewportCaptured { width, height, rgba8 }
+}
+
+#[cfg(test)]
+mod viewport_capture_tests {
+    use super::*;
+
+    #[test]
+    fn capture_downsampling_preserves_aspect_ratio_and_rgba_pixels() {
+        let frame = CapturedFrame {
+            size: FrameSize { width: 4, height: 2 },
+            pixels: (0..8).flat_map(|value| [value, 0, 0, 255]).collect(),
+        };
+        let response = resize_capture_frame(frame, 2, 2);
+        assert_eq!(
+            response,
+            EditorResponse::ViewportCaptured {
+                width: 2,
+                height: 1,
+                rgba8: vec![0, 0, 0, 255, 2, 0, 0, 255],
+            }
+        );
+    }
+
+    #[test]
+    fn capture_downsampling_never_upscales_and_rejects_bad_frames() {
+        let frame = CapturedFrame {
+            size: FrameSize { width: 1, height: 1 },
+            pixels: vec![10, 20, 30, 255],
+        };
+        assert_eq!(
+            resize_capture_frame(frame, 512, 512),
+            EditorResponse::ViewportCaptured {
+                width: 1,
+                height: 1,
+                rgba8: vec![10, 20, 30, 255],
+            }
+        );
+        let invalid = CapturedFrame {
+            size: FrameSize { width: 2, height: 2 },
+            pixels: vec![0; 4],
+        };
+        assert!(matches!(
+            resize_capture_frame(invalid, 512, 512),
+            EditorResponse::Error { code, .. } if code == "capture_failed"
+        ));
     }
 }
 
