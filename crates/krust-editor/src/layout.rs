@@ -89,7 +89,7 @@ impl EditorDocument {
             selected: self.selected,
         });
         if self.checkpoints.len() > Self::CHECKPOINT_LIMIT {
-            self.checkpoints.pop_front();
+            let _ = self.checkpoints.pop_front();
         }
         Ok(id)
     }
