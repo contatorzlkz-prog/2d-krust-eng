@@ -283,13 +283,17 @@ impl ProjectContext {
     fn count_scene_files(&self) -> usize {
         let mut files = Vec::new();
         if let Ok(directory) = self.resolve_directory("scenes") {
-            let _ = collect_scene_files(
+            if collect_scene_files(
                 &self.root,
                 &directory,
                 Path::new("scenes"),
                 0,
                 &mut files,
-            );
+            )
+            .is_err()
+            {
+                return 0;
+            }
         }
         files.len()
     }
