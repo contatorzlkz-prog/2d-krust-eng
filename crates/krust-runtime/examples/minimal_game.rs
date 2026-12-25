@@ -7,8 +7,7 @@ struct ExampleGame;
 
 impl GameLogic for ExampleGame {
     fn fixed_update(&mut self, scene: &mut Scene, input: InputState, delta_seconds: f32) {
-        let direction =
-            (input.is_down(Key::Right) as i8 - input.is_down(Key::Left) as i8) as f32;
+        let direction = (input.is_down(Key::Right) as i8 - input.is_down(Key::Left) as i8) as f32;
         if let Some(player) = scene.entity_mut(EntityId(1)) {
             player.transform.position.x += direction * 120.0 * delta_seconds;
         }
@@ -32,7 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .scene()
         .and_then(|scene| scene.entity(EntityId(1)))
         .ok_or("missing player")?;
-    println!("Player position after one second: {:?}", player.transform.position);
+    println!(
+        "Player position after one second: {:?}",
+        player.transform.position
+    );
     runtime.stop();
     Ok(())
 }
