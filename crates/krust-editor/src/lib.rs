@@ -155,14 +155,15 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                     Vec::new()
                                 }
                             };
-                            renderer.set_camera(camera_for_window(
+                            let camera = camera_for_window(
                                 &document,
                                 size.width,
                                 size.height,
                                 window.scale_factor() as f32,
-                            ));
+                            );
 
                             let result = renderer.begin_frame(frame_size).and_then(|()| {
+                                renderer.set_camera(camera);
                                 renderer.submit(&batches)?;
                                 renderer.end_frame_with_overlay(
                                     |device, queue, target_view, encoder| {
