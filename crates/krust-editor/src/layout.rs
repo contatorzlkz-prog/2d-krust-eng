@@ -5,8 +5,8 @@ use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
 use krust_core::{EntityId, Scene};
 use krust_math::{Rect, Vec2};
 use krust_render::Color;
-use krust_runtime::SpriteBinding;
 use krust_runtime::RuntimeSession;
+use krust_runtime::SpriteBinding;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EditorTab {
@@ -72,7 +72,6 @@ impl EditorDocument {
     }
 }
 
-
 /// Supplies the editor's temporary solid-color sprite visual for a scene node.
 /// The white fallback texture (ID 0) is tinted by the renderer.
 pub fn sprite_binding(entity: EntityId) -> SpriteBinding {
@@ -90,7 +89,7 @@ pub fn sprite_binding(entity: EntityId) -> SpriteBinding {
         texture: 0,
         size: Vec2::new(64.0, 64.0),
         source: Rect::new(Vec2::ZERO, Vec2::ONE),
-        tint: Color { r: color[0], g: color[1], b: color[2], a: 1.0 },
+        tint: Color {\n            r: color[0],\n            g: color[1],\n            b: color[2],\n            a: 1.0,\n        },
         layer: 0,
         z_index: 0,
     }
@@ -160,7 +159,7 @@ impl EditorTabViewer<'_> {
         painter.text(
             rect.left_top() + egui::vec2(12.0, 10.0),
             egui::Align2::LEFT_TOP,
-            format!("{} objetos  •  {:.0}%", self.document.scene.len(), self.document.camera_zoom * 100.0),
+            format!(\n                "{} objetos  •  {:.0}%",\n                self.document.scene.len(),\n                self.document.camera_zoom * 100.0\n            ),
             egui::FontId::proportional(11.0),
             ui.visuals().weak_text_color(),
         );
@@ -227,7 +226,7 @@ impl EditorTabViewer<'_> {
     fn hierarchy(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.heading("Cena");
-            if ui.small_button("+").on_hover_text("Adicionar sprite").clicked() {
+            if ui\n                .small_button("+")\n                .on_hover_text("Adicionar sprite")\n                .clicked()\n            {
                 self.document.create_entity();
             }
         });
@@ -243,7 +242,7 @@ impl EditorTabViewer<'_> {
                 .collect();
             for (id, name) in entities {
                 let selected = self.document.selected == Some(id);
-                if ui.selectable_label(selected, format!("▣  {name}")).clicked() {
+                if ui\n                    .selectable_label(selected, format!("▣  {name}"))\n                    .clicked()\n                {
                     self.document.selected = Some(id);
                 }
             }
