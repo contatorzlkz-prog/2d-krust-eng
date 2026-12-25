@@ -2,7 +2,7 @@
 
 use egui::{Id, Sense, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
-use krust_core::{EntityId, Scene};
+use krust_core::{EntityId, Scene, SceneCommand, SceneHistory};
 use krust_math::{Rect, Vec2};
 use krust_render::Color;
 use krust_runtime::RuntimeSession;
@@ -29,6 +29,7 @@ impl EditorTab {
 pub struct EditorDocument {
     pub scene: Scene,
     pub runtime: RuntimeSession,
+    pub history: SceneHistory,
     pub selected: Option<EntityId>,
     pub camera_position: Vec2,
     pub camera_zoom: f32,
@@ -42,6 +43,7 @@ impl Default for EditorDocument {
         Self {
             scene,
             runtime: RuntimeSession::default(),
+            history: SceneHistory::default(),
             selected,
             camera_position: Vec2::ZERO,
             camera_zoom: 1.0,
@@ -61,14 +63,39 @@ impl EditorDocument {
 
     pub fn create_entity(&mut self) {
         let next_number = self.scene.len() + 1;
-        let id = self.scene.create_entity(format!("Sprite {next_number}"));
-        self.selected = Some(id);
+        let result = self.history.execute(
+            &mut self.scene,
+            SceneCommand::CreateEntity {
+                name: format!("Sprite {next_number}"),
+            },
+        );
+        if result.is_ok() {
+            self.selected = self.scene.entities().last().map(|entity| entity.id);
+        }
     }
 
     pub fn delete_selected(&mut self) {
-        if let Some(id) = self.selected.take() {
-            self.scene.remove_entity(id);
+        if let Some(id) = self.selected {
+            if self
+                .history
+                .execute(&mut self.scene, SceneCommand::DeleteEntity { id })
+                .is_ok()
+            {
+                self.selected = None;
+            }
         }
+    }
+
+    pub fn undo(&mut self) {
+        if self.history.undo(&mut self.scene).unwrap_or(false)
+            && self.selected.is_some_and(|id| self.scene.entity(id).is_none())
+        {
+            self.selected = None;
+        }
+    }
+
+    pub fn redo(&mut self) {
+        let _ = self.history.redo(&mut self.scene);
     }
 }
 
@@ -286,30 +313,36 @@ impl EditorTabViewer<'_> {
         let mut name = entity.name;
         ui.label("Nome");
         if ui.text_edit_singleline(&mut name).changed() {
-            if let Some(entity) = self.document.scene.entity_mut(id) {
-                entity.name = name;
-            }
+            let _ = self.document.history.execute(
+                &mut self.document.scene,
+                SceneCommand::SetName { id, name },
+            );
         }
         ui.add_space(8.0);
         ui.strong("Transform");
         ui.separator();
-        if let Some(entity) = self.document.scene.entity_mut(id) {
-            ui.label("Posição");
-            ui.horizontal(|ui| {
-                ui.label("X");
-                ui.add(egui::DragValue::new(&mut entity.transform.position.x).speed(1.0));
-                ui.label("Y");
-                ui.add(egui::DragValue::new(&mut entity.transform.position.y).speed(1.0));
-            });
-            ui.label("Rotação (rad)");
-            ui.add(egui::DragValue::new(&mut entity.transform.rotation_radians).speed(0.01));
-            ui.label("Escala");
-            ui.horizontal(|ui| {
-                ui.label("X");
-                ui.add(egui::DragValue::new(&mut entity.transform.scale.x).speed(0.01));
-                ui.label("Y");
-                ui.add(egui::DragValue::new(&mut entity.transform.scale.y).speed(0.01));
-            });
+        let mut transform = entity.transform;
+        ui.label("Posição");
+        ui.horizontal(|ui| {
+            ui.label("X");
+            ui.add(egui::DragValue::new(&mut transform.position.x).speed(1.0));
+            ui.label("Y");
+            ui.add(egui::DragValue::new(&mut transform.position.y).speed(1.0));
+        });
+        ui.label("Rotação (rad)");
+        ui.add(egui::DragValue::new(&mut transform.rotation_radians).speed(0.01));
+        ui.label("Escala");
+        ui.horizontal(|ui| {
+            ui.label("X");
+            ui.add(egui::DragValue::new(&mut transform.scale.x).speed(0.01));
+            ui.label("Y");
+            ui.add(egui::DragValue::new(&mut transform.scale.y).speed(0.01));
+        });
+        if transform != entity.transform {
+            let _ = self.document.history.execute(
+                &mut self.document.scene,
+                SceneCommand::SetTransform { id, transform },
+            );
         }
         ui.add_space(12.0);
         if ui.button("Excluir objeto").clicked() {
