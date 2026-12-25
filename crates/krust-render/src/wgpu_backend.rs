@@ -107,7 +107,9 @@ impl WgpuRenderer {
                 .copied()
                 .find(|format| *format == wgpu::TextureFormat::Rgba8Unorm)
                 .or_else(|| capabilities.formats.first().copied())
-                .ok_or_else(|| RenderError::Backend("surface exposes no supported formats".into()))?;
+                .ok_or_else(|| {
+                    RenderError::Backend("surface exposes no supported formats".into())
+                })?;
             let alpha_mode = capabilities
                 .alpha_modes
                 .first()
@@ -469,9 +471,11 @@ impl WgpuRenderer {
         } else {
             None
         };
-        let surface_view = surface_frame
-            .as_ref()
-            .map(|frame| frame.texture.create_view(&wgpu::TextureViewDescriptor::default()));
+        let surface_view = surface_frame.as_ref().map(|frame| {
+            frame
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor::default())
+        });
         let output_view = surface_view.as_ref().unwrap_or(&self.target_view);
 
         let mut encoder = self
