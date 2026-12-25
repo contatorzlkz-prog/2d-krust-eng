@@ -185,7 +185,7 @@ fn read_bounded_frame(reader: &mut impl Read) -> io::Result<Vec<u8>> {
             ));
         }
 
-        if let Some(newline) = chunk[..count].iter().position(|byte| *byte == b'\\n') {
+        if let Some(newline) = chunk[..count].iter().position(|byte| *byte == b'\n') {
             if newline + 1 != count {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
