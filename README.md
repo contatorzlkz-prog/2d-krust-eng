@@ -2,7 +2,7 @@
 
 Engine 2D em Rust, nativa, leve e orientada a ferramentas para criação de jogos com suporte MCP local.
 
-> Estado: base M0/M1 em andamento; pipeline de assets M2 implementado; pipeline de render M3 com backend wgpu offscreen e captura RGBA8; validação em CI/GPU pendente. Consulte o roadmap para o estado exato.
+> Estado: base M0/M1 em andamento; pipeline de assets M2 implementado; renderer M3 com backend WGPU offscreen; runtime M4 inicial com loop fixo, input e sessão Play/Stop headless. A validação CI das alterações mais recentes e a execução em GPU real ainda estão pendentes. Consulte o roadmap para o estado exato.
 
 ## Comece por aqui
 
@@ -22,7 +22,8 @@ Engine 2D em Rust, nativa, leve e orientada a ferramentas para criação de jogo
 
 - Workspace Rust com crates pequenas e dependências explícitas.
 - UI nativa, sem Electron, Tauri ou WebView.
-- Renderização 2D com backend inicial simples; compatibilidade legada será validada antes de prometer suporte.
+- Renderização 2D por backend substituível; o WGPU atual renderiza offscreen e ainda não apresenta em janela.
+- Runtime headless com loop fixo, input abstrato e cópia descartável da cena para Play/Stop.
 - MCP via `stdio` + JSON-RPC 2.0, com transporte local restrito ao projeto aberto.
 - Projetos legíveis por Git, assets gerados por descrição declarativa e importados pela engine.
 - Compilação incremental e perfil de desenvolvimento com foco em iteração rápida.
