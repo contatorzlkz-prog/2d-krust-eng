@@ -10,7 +10,7 @@ use crate::{
 };
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 
@@ -23,12 +23,7 @@ pub fn serve_unix<F>(path: &Path, mut handler: F) -> io::Result<()>
 where
     F: FnMut(RequestEnvelope) -> EditorResponse,
 {
-    if path.exists() {
-        return Err(io::Error::new(
-            io::ErrorKind::AddrInUse,
-            "IPC socket path already exists; refusing to replace it",
-        ));
-    }
+    prepare_socket_path(path)?;
 
     let listener = UnixListener::bind(path)?;
     if let Err(error) = fs::set_permissions(path, fs::Permissions::from_mode(0o600)) {
@@ -64,6 +59,53 @@ where
     }
 
     Ok(())
+}
+
+/// Removes only a verified stale socket left by a previous editor process.
+/// The parent directory must be private to the current user.
+fn prepare_socket_path(path: &Path) -> io::Result<()> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if !metadata.file_type().is_socket() {
+        return Err(io::Error::new(
+            io::ErrorKind::AddrInUse,
+            "IPC path exists and is not a Unix socket; refusing to replace it",
+        ));
+    }
+
+    match UnixStream::connect(path) {
+        Ok(_) => {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                "an editor is already listening on the IPC socket",
+            ));
+        }
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+            ) => {}
+        Err(error) => return Err(error),
+    }
+
+    let current = match fs::symlink_metadata(path) {
+        Ok(current) => current,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if !current.file_type().is_socket()
+        || current.dev() != metadata.dev()
+        || current.ino() != metadata.ino()
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::AddrInUse,
+            "IPC socket path changed during stale-socket verification",
+        ));
+    }
+    fs::remove_file(path)
 }
 
 /// Sends one request and reads its correlated response.
@@ -166,7 +208,29 @@ mod tests {
     }
 
     #[test]
-    fn stream_handler_rejects_extra_frames() {
+    #[test]
+    fn stale_socket_is_removed_before_rebinding() {
+        let path = socket_path();
+        let listener = UnixListener::bind(&path).expect("bind stale socket");
+        drop(listener);
+        assert!(path.exists());
+        prepare_socket_path(&path).expect("remove stale socket");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn existing_non_socket_path_is_never_removed() {
+        let path = socket_path();
+        fs::write(&path, b"keep").expect("create regular file");
+        assert_eq!(
+            prepare_socket_path(&path).expect_err("reject regular file").kind(),
+            io::ErrorKind::AddrInUse
+        );
+        assert_eq!(fs::read(&path).expect("read preserved file"), b"keep");
+        fs::remove_file(path).expect("remove fixture");
+    }
+
+        fn stream_handler_rejects_extra_frames() {
         let (mut writer, mut reader) = UnixStream::pair().expect("socket pair");
         let mut frame = encode_frame(&request()).expect("encode request");
         frame.extend_from_slice(&encode_frame(&request()).expect("encode second request"));
