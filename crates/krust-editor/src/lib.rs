@@ -78,9 +78,7 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                 if let Some(key) = map_key(code) {
                                     input.set_key(key, event.state == ElementState::Pressed);
                                 }
-                                if code == KeyCode::Escape
-                                    && event.state == ElementState::Pressed
-                                {
+                                if code == KeyCode::Escape && event.state == ElementState::Pressed {
                                     target.exit();
                                 } else {
                                     window.request_redraw();
@@ -107,10 +105,7 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                             let output = egui_context.run(raw_input, |context| {
                                 draw_editor(context, &mut layout);
                             });
-                            egui_state.handle_platform_output(
-                                &window,
-                                output.platform_output,
-                            );
+                            egui_state.handle_platform_output(&window, output.platform_output);
 
                             let paint_jobs =
                                 egui_context.tessellate(output.shapes, output.pixels_per_point);
@@ -140,25 +135,24 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                             &screen_descriptor,
                                         );
                                         {
-                                            let mut pass =
-                                                encoder.begin_render_pass(
-                                                    &wgpu::RenderPassDescriptor {
-                                                        label: Some("Krust egui overlay pass"),
-                                                        color_attachments: &[Some(
-                                                            wgpu::RenderPassColorAttachment {
-                                                                view: target_view,
-                                                                resolve_target: None,
-                                                                ops: wgpu::Operations {
-                                                                    load: wgpu::LoadOp::Load,
-                                                                    store: wgpu::StoreOp::Store,
-                                                                },
+                                            let mut pass = encoder.begin_render_pass(
+                                                &wgpu::RenderPassDescriptor {
+                                                    label: Some("Krust egui overlay pass"),
+                                                    color_attachments: &[Some(
+                                                        wgpu::RenderPassColorAttachment {
+                                                            view: target_view,
+                                                            resolve_target: None,
+                                                            ops: wgpu::Operations {
+                                                                load: wgpu::LoadOp::Load,
+                                                                store: wgpu::StoreOp::Store,
                                                             },
-                                                        )],
-                                                        depth_stencil_attachment: None,
-                                                        occlusion_query_set: None,
-                                                        timestamp_writes: None,
-                                                    },
-                                                );
+                                                        },
+                                                    )],
+                                                    depth_stencil_attachment: None,
+                                                    occlusion_query_set: None,
+                                                    timestamp_writes: None,
+                                                },
+                                            );
                                             egui_renderer.render(
                                                 &mut pass.forget_lifetime(),
                                                 &paint_jobs,
@@ -213,13 +207,10 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout) {
                 ui.label("2D EDITOR");
                 ui.separator();
                 ui.label("Cena sem título");
-                ui.with_layout(
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        ui.add_enabled(false, egui::Button::new("Stop"));
-                        ui.add_enabled(false, egui::Button::new("Play"));
-                    },
-                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_enabled(false, egui::Button::new("Stop"));
+                    ui.add_enabled(false, egui::Button::new("Play"));
+                });
             });
         });
 
