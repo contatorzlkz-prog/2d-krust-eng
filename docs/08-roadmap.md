@@ -30,7 +30,11 @@ M0 -> M1 -> M2 -> M3 -> M4 -> M5
 - latência MCP e tamanho dos payloads medidos.
 - qualidade visual revisada por capturas reais.
 
-## Próximo passo
-Auditar a Krust 3D para separar código reutilizável de stubs e dependências 3D. Depois entregar M0/M1 com Rust mínimo e testes. Implementar protocolo MCP após estabilizar API de cena para que o contrato reflita funções reais.
+## Estado de implementação
+- M0: workspace e CI configurados; execução do CI ainda precisa ser confirmada.
+- M1: base inicial de matemática e cena implementada; comandos, componentes completos e undo/redo ainda pendentes.
+- M2: importação PNG RGBA8, recipes de spritesheet versionadas/validadas e atlas shelf determinístico implementados. Formatos adicionais e integração no editor pendentes.
+- M3: câmera 2D, ordenação, batching por runs de textura e backend Null implementados. Backend gráfico wgpu, shaders, alpha blending na GPU e captura real de viewport ainda pendentes; portanto M3 está parcial.
 
-Estado descrito aqui é planejado. Não marcar marcos concluídos sem evidências.
+## Próximo passo
+Completar M3 com backend gráfico real e captura; depois iniciar runtime M4. Não marcar marcos concluídos sem evidências de CI e execução real.
