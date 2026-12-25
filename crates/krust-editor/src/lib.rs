@@ -567,7 +567,11 @@ mod tests {
             EditorResponse::Error { code, .. } if code == "mutation_rejected"
         ));
         assert_eq!(
-            document.scene.entity(EntityId(1)).expect("default sprite").transform,
+            document
+                .scene
+                .entity(EntityId(1))
+                .expect("default sprite")
+                .transform,
             krust_core::Transform2::default()
         );
     }
