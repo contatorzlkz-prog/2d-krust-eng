@@ -1,9 +1,13 @@
-//! Native window, WGPU presentation and dockable egui editor interface.
+//! Native editor window, WGPU scene viewport and dockable egui interface.
 
 pub mod layout;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::{Duration, Instant}};
 
+use krust_core::EntityId;
+use krust_math::{Rect, Vec2};
+use krust_render::{Camera2D, Color, FrameSize, Renderer, WgpuRenderer};
+use krust_runtime::{build_scene_batches, GameLogic, InputState, Key, RuntimeSession};
 use winit::{
     event::{ElementState, Event, WindowEvent},
     event_loop::{ControlFlow, EventLoop},
@@ -11,12 +15,9 @@ use winit::{
     window::WindowBuilder,
 };
 
-use krust_render::{FrameSize, Renderer, WgpuRenderer};
-use krust_runtime::{InputState, Key};
+use crate::layout::{EditorDocument, EditorLayout};
 
-use crate::layout::EditorLayout;
-
-/// Starts the native editor window with a dockable egui workspace.
+/// Opens the native editor. The edit scene and Play runtime remain isolated.
 pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoop::new()?;
     let window = Arc::new(
@@ -41,7 +42,7 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
     let egui_context = egui::Context::default();
     configure_theme(&egui_context);
     let mut egui_state = egui_winit::State::new(
-        &egui_context,
+        egui_context.clone(),
         egui::ViewportId::ROOT,
         window.as_ref(),
         Some(window.scale_factor() as f32),
@@ -50,12 +51,18 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
     let mut egui_renderer =
         egui_wgpu::Renderer::new(renderer.device(), renderer.output_format(), None, 1);
     let mut layout = EditorLayout::new();
+    let mut document = EditorDocument::default();
     let mut input = InputState::default();
+    let mut last_frame = Instant::now();
 
     window.request_redraw();
 
     event_loop.run(move |event, target| {
-        target.set_control_flow(ControlFlow::Wait);
+        target.set_control_flow(if document.runtime.is_running() {
+            ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16))
+        } else {
+            ControlFlow::Wait
+        });
 
         match event {
             Event::WindowEvent { window_id, event } if window_id == window.id() => {
@@ -78,7 +85,9 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                 if let Some(key) = map_key(code) {
                                     input.set_key(key, event.state == ElementState::Pressed);
                                 }
-                                if code == KeyCode::Escape && event.state == ElementState::Pressed {
+                                if code == KeyCode::Escape
+                                    && event.state == ElementState::Pressed
+                                {
                                     target.exit();
                                 } else {
                                     window.request_redraw();
@@ -101,9 +110,24 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                     WindowEvent::RedrawRequested => {
                         let size = window.inner_size();
                         if size.width > 0 && size.height > 0 {
+                            let now = Instant::now();
+                            let delta = now.duration_since(last_frame).as_secs_f64();
+                            last_frame = now;
+
+                            if document.runtime.is_running() {
+                                let mut game = EditorMovement;
+                                if let Err(error) =
+                                    document.runtime.advance(delta, input, &mut game)
+                                {
+                                    eprintln!("Krust runtime error: {error}");
+                                    document.stop();
+                                }
+                            }
+                            input.begin_frame();
+
                             let raw_input = egui_state.take_egui_input(&window);
                             let output = egui_context.run(raw_input, |context| {
-                                draw_editor(context, &mut layout);
+                                draw_editor(context, &mut layout, &mut document);
                             });
                             egui_state.handle_platform_output(&window, output.platform_output);
 
@@ -119,8 +143,27 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                 height: size.height,
                             };
 
+                            let scene = document.runtime.scene().unwrap_or(&document.scene);
+                            let bindings: Vec<_> = scene
+                                .entities()
+                                .map(|entity| crate::layout::sprite_binding(entity.id))
+                                .collect();
+                            let batches = match build_scene_batches(scene, &bindings) {
+                                Ok(batches) => batches,
+                                Err(error) => {
+                                    eprintln!("Krust scene render error: {error}");
+                                    Vec::new()
+                                }
+                            };
+                            renderer.set_camera(camera_for_window(
+                                &document,
+                                size.width,
+                                size.height,
+                                window.scale_factor() as f32,
+                            ));
+
                             let result = renderer.begin_frame(frame_size).and_then(|()| {
-                                renderer.submit(&[])?;
+                                renderer.submit(&batches)?;
                                 renderer.end_frame_with_overlay(
                                     |device, queue, target_view, encoder| {
                                         for (id, delta) in &texture_delta.set {
@@ -154,7 +197,7 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                                 },
                                             );
                                             egui_renderer.render(
-                                                &mut pass.forget_lifetime(),
+                                                &mut pass,
                                                 &paint_jobs,
                                                 &screen_descriptor,
                                             );
@@ -177,12 +220,71 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                     _ => {}
                 }
             }
+            Event::AboutToWait if document.runtime.is_running() => {
+                window.request_redraw();
+            }
             Event::AboutToWait => {}
             _ => {}
         }
     })?;
 
     Ok(())
+}
+
+struct EditorMovement;
+
+impl GameLogic for EditorMovement {
+    fn fixed_update(
+        &mut self,
+        scene: &mut krust_core::Scene,
+        input: InputState,
+        delta_seconds: f32,
+    ) {
+        let Some(entity) = scene.entity_mut(EntityId(1)) else {
+            return;
+        };
+        let speed = 180.0 * delta_seconds;
+        if input.is_down(Key::Left) {
+            entity.transform.position.x -= speed;
+        }
+        if input.is_down(Key::Right) {
+            entity.transform.position.x += speed;
+        }
+        if input.is_down(Key::Up) {
+            entity.transform.position.y -= speed;
+        }
+        if input.is_down(Key::Down) {
+            entity.transform.position.y += speed;
+        }
+    }
+}
+
+fn camera_for_window(
+    document: &EditorDocument,
+    width: u32,
+    height: u32,
+    pixels_per_point: f32,
+) -> Camera2D {
+    let zoom = document.camera_zoom.max(0.01);
+    let full_center = Vec2::new(width as f32 * 0.5, height as f32 * 0.5);
+    let viewport_center = document
+        .viewport_rect
+        .map(|rect| {
+            Vec2::new(
+                rect.center().x * pixels_per_point,
+                rect.center().y * pixels_per_point,
+            )
+        })
+        .unwrap_or(full_center);
+    let offset = Vec2::new(
+        (full_center.x - viewport_center.x) / zoom,
+        (full_center.y - viewport_center.y) / zoom,
+    );
+    Camera2D {
+        position: document.camera_position + offset,
+        zoom: Vec2::new(zoom, zoom),
+        viewport: Vec2::new(width as f32, height as f32),
+    }
 }
 
 fn configure_theme(context: &egui::Context) {
@@ -197,9 +299,9 @@ fn configure_theme(context: &egui::Context) {
     context.set_visuals(visuals);
 }
 
-fn draw_editor(context: &egui::Context, layout: &mut EditorLayout) {
+fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mut EditorDocument) {
     egui::TopBottomPanel::top("krust_editor_toolbar")
-        .exact_height(38.0)
+        .exact_height(40.0)
         .show(context, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.strong("KRUST");
@@ -208,15 +310,28 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout) {
                 ui.separator();
                 ui.label("Cena sem título");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_enabled(false, egui::Button::new("Stop"));
-                    ui.add_enabled(false, egui::Button::new("Play"));
+                    if document.runtime.is_running() {
+                        if ui.button("Stop").clicked() {
+                            document.stop();
+                        }
+                    } else if ui.button("Play").clicked() {
+                        if let Err(error) = document.play() {
+                            eprintln!("Krust cannot start runtime: {error}");
+                        }
+                    }
+                    ui.separator();
+                    ui.label(if document.runtime.is_running() {
+                        "EM EXECUÇÃO"
+                    } else {
+                        "EDIÇÃO"
+                    });
                 });
             });
         });
 
     egui::CentralPanel::default()
         .frame(egui::Frame::none())
-        .show(context, |ui| layout.show(ui));
+        .show(context, |ui| layout.show(ui, document));
 }
 
 fn map_key(code: KeyCode) -> Option<Key> {
@@ -241,5 +356,19 @@ mod tests {
         assert_eq!(map_key(KeyCode::KeyD), Some(Key::Right));
         assert_eq!(map_key(KeyCode::Space), Some(Key::Space));
         assert_eq!(map_key(KeyCode::Enter), None);
+    }
+
+    #[test]
+    fn camera_centers_world_origin_in_the_viewport() {
+        let mut document = EditorDocument::default();
+        document.camera_position = Vec2::new(10.0, 20.0);
+        document.viewport_rect = Some(egui::Rect::from_min_size(
+            egui::pos2(100.0, 50.0),
+            egui::vec2(600.0, 400.0),
+        ));
+        let camera = camera_for_window(&document, 1000, 700, 1.0);
+        let screen = camera.world_to_screen(document.camera_position);
+        assert!((screen.x - 400.0).abs() < 1e-5);
+        assert!((screen.y - 250.0).abs() < 1e-5);
     }
 }
