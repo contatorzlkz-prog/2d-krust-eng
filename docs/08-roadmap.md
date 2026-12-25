@@ -23,7 +23,7 @@ M0 -> M1 -> M2 -> M3 -> M4 -> M5
 ```
 
 ## Métricas
-- cargo check --workspace e testes passam no CI.
+- `cargo check --workspace` e testes passam no CI.
 - tempo de build incremental medido.
 - RAM do editor em idle e durante Play medida.
 - tempo de import para imagens de referência.
@@ -31,12 +31,13 @@ M0 -> M1 -> M2 -> M3 -> M4 -> M5
 - qualidade visual revisada por capturas reais.
 
 ## Estado de implementação
-- M0: workspace e CI configurados; a execução mais recente do CI passou em formatação, compilação do workspace, testes e Clippy.
-- M1: base inicial de matemática e cena implementada; comandos, componentes completos e undo/redo ainda pendentes.
+- M0: workspace e CI configurados.
+- M1: base inicial de matemática e cena implementada; comandos de domínio, componentes completos e undo/redo ainda pendentes.
 - M2: importação PNG RGBA8, recipes de spritesheet versionadas/validadas e atlas shelf determinístico implementados. Formatos adicionais e integração no editor pendentes.
-- M3: câmera 2D, ordenação, batching, backend Null e backend WGPU offscreen implementados. O backend cria sprites texturizados, aplica tint/alpha, redimensiona o alvo e permite capturar RGBA8 em RAM com limite de 256 MiB. Testes CPU-only cobrem geometria, UVs, câmera, rotação, dimensões não positivas e rejeição de valores não finitos. A inicialização do adaptador e a apresentação gráfica ainda precisam de validação em GPU real; M3 permanece em validação.
-- M4: crate `krust-runtime` adicionada com sessão Play/Stop isolada da cena de edição, loop de passo fixo configurável (60 Hz por padrão; taxa limitada entre 1 e 1.000 Hz), limite de catch-up para evitar espiral de atualização, snapshot de input por teclado (incluindo eventos de borda preservados até o próximo tick), consumo de eventos uma única vez durante catch-up e exemplo headless de movimentação. A extração `Scene` → `SpriteDraw`/batches combina transforms com bindings visuais explícitos; `RuntimeSession::render` submete os batches ao contrato `Renderer` e tem teste headless com `NullRenderer`. Resolução/importação automática de assets, componente persistente `SpriteRenderer`, janela/eventos reais e controles do editor ainda pendentes. M4 está em implementação.
-- M5: janela nativa `winit` 0.29 e apresentação inicial via surface WGPU implementadas. O editor cria a surface com a mesma instância WGPU do renderer, trata resize e apresenta uma interface `egui` 0.27.2 integrada ao loop `winit` 0.29. `egui_dock` 0.12.0 fornece painéis Viewport 2D, Hierarchy e Inspector redimensionáveis/reorganizáveis; `egui-winit` encaminha eventos e `egui-wgpu` desenha o overlay usando o mesmo device/queue e surface. A barra superior está presente. Hierarchy e Inspector ainda são placeholders, o viewport não exibe cena e Play/Stop permanecem desabilitados. A integração ainda precisa passar pelo CI e ser executada em GPU real.
+- M3: câmera 2D, ordenação, batching, backend Null e backend WGPU offscreen implementados. Captura RGBA8 em RAM com limite de 256 MiB. Testes CPU-only cobrem geometria, UVs, câmera, rotação, dimensões não positivas e rejeição de valores não finitos. Inicialização de adaptador e apresentação ainda precisam de validação em GPU real.
+- M4: runtime com sessão Play/Stop isolada, passo fixo, limite de catch-up, input por teclado e exemplo headless. Integração completa de assets e componentes persistentes ainda pendente.
+- M5: janela nativa `winit`, surface WGPU, overlay egui e docking egui_dock implementados. Viewport renderiza a cena; Hierarchy cria/seleciona/exclui entidades; Inspector edita nome e Transform; Play/Stop usa cópia isolada do runtime. CI #96 passou em formatação, compilação, testes e Clippy. Validação visual em GPU real continua pendente.
+- M6: crate `krust-mcp` adicionada com servidor `rmcp` por stdio e ferramentas somente de leitura `project_get_info`, `project_tree`, `scene_inspect` e `read_diagnostics`. Há limites de tamanho/profundidade e confinamento de caminhos à raiz. CI e teste com clientes MCP ainda pendentes. A versão mínima do Rust do workspace passou para 1.88 por exigência do SDK rmcp 3.x.
 
 ## Próximo passo
-Executar o CI da integração completa e validar a janela em GPU real. Depois disso, M5 pode ser fechado; integração de assets, gizmos, undo/redo e persistência pertencem a incrementos posteriores do editor. Manter a UI como passe separado do renderer de jogo.
+Validar M6 no CI (formatação, compilação, testes e Clippy) e conectar o executável a um cliente MCP compatível para verificar handshake e descoberta/chamada das quatro ferramentas. Não iniciar ferramentas de escrita até a camada de leitura estar validada. M7 deverá introduzir IPC local protegido e API de domínio compartilhada, sem acesso direto de agentes à memória interna do editor.
