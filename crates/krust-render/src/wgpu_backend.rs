@@ -1,4 +1,4 @@
-//! Offscreen wgpu renderer. The output can be captured in RAM for editor/MCP use.
+//! WGPU renderer for offscreen capture and native window presentation.
 
 use std::collections::HashMap;
 use std::sync::mpsc;
@@ -30,7 +30,15 @@ pub struct CapturedFrame {
     pub pixels: Vec<u8>,
 }
 
+struct SurfaceState {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+}
+
 pub struct WgpuRenderer {
+    _instance: wgpu::Instance,
+    surface: Option<SurfaceState>,
+    target_format: wgpu::TextureFormat,
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
@@ -52,12 +60,28 @@ impl WgpuRenderer {
     }
 
     pub async fn new(size: FrameSize) -> Result<Self, RenderError> {
+        Self::new_internal(size, wgpu::Instance::default(), None).await
+    }
+
+    /// Creates a renderer that presents frames to a native window surface.
+    pub async fn new_for_surface(
+        instance: wgpu::Instance,
+        surface: wgpu::Surface<'static>,
+        size: FrameSize,
+    ) -> Result<Self, RenderError> {
+        Self::new_internal(size, instance, Some(surface)).await
+    }
+
+    async fn new_internal(
+        size: FrameSize,
+        instance: wgpu::Instance,
+        surface: Option<wgpu::Surface<'static>>,
+    ) -> Result<Self, RenderError> {
         validate_size(size)?;
-        let instance = wgpu::Instance::default();
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::LowPower,
-                compatible_surface: None,
+                compatible_surface: surface.as_ref(),
                 force_fallback_adapter: false,
             })
             .await
@@ -74,6 +98,39 @@ impl WgpuRenderer {
             )
             .await
             .map_err(|error| RenderError::Backend(error.to_string()))?;
+
+        let surface = if let Some(surface) = surface {
+            let capabilities = surface.get_capabilities(&adapter);
+            let format = capabilities
+                .formats
+                .iter()
+                .copied()
+                .find(|format| *format == wgpu::TextureFormat::Rgba8Unorm)
+                .or_else(|| capabilities.formats.first().copied())
+                .ok_or_else(|| RenderError::Backend("surface exposes no supported formats".into()))?;
+            let alpha_mode = capabilities
+                .alpha_modes
+                .first()
+                .copied()
+                .ok_or_else(|| RenderError::Backend("surface exposes no alpha modes".into()))?;
+            let config = wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                format,
+                width: size.width,
+                height: size.height,
+                present_mode: wgpu::PresentMode::Fifo,
+                alpha_mode,
+                view_formats: vec![],
+                desired_maximum_frame_latency: 2,
+            };
+            surface.configure(&device, &config);
+            Some(SurfaceState { surface, config })
+        } else {
+            None
+        };
+        let target_format = surface
+            .as_ref()
+            .map_or(wgpu::TextureFormat::Rgba8Unorm, |state| state.config.format);
 
         let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Krust sprite texture layout"),
@@ -135,7 +192,7 @@ impl WgpuRenderer {
                 module: &shader,
                 entry_point: "fs_main",
                 targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    format: target_format,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
@@ -149,8 +206,11 @@ impl WgpuRenderer {
             multiview: None,
         });
 
-        let (target, target_view) = create_target(&device, size);
+        let (target, target_view) = create_target(&device, size, target_format);
         let mut renderer = Self {
+            _instance: instance,
+            surface,
+            target_format,
             device,
             queue,
             pipeline,
@@ -254,6 +314,11 @@ impl WgpuRenderer {
     }
 
     pub fn capture_rgba8(&self) -> Result<CapturedFrame, RenderError> {
+        if self.surface.is_some() {
+            return Err(RenderError::Backend(
+                "direct surface frames cannot be captured; use an offscreen renderer".into(),
+            ));
+        }
         if !self.rendered {
             return Err(RenderError::Backend(
                 "no rendered frame is available".into(),
@@ -338,9 +403,14 @@ impl WgpuRenderer {
     fn resize(&mut self, size: FrameSize) -> Result<(), RenderError> {
         validate_size(size)?;
         if self.size != size {
-            let (target, view) = create_target(&self.device, size);
+            let (target, view) = create_target(&self.device, size, self.target_format);
             self.target = target;
             self.target_view = view;
+            if let Some(surface) = &mut self.surface {
+                surface.config.width = size.width;
+                surface.config.height = size.height;
+                surface.surface.configure(&self.device, &surface.config);
+            }
             self.size = size;
             self.camera.viewport = Vec2::new(size.width as f32, size.height as f32);
             self.rendered = false;
@@ -383,6 +453,27 @@ impl WgpuRenderer {
             ));
         }
 
+        let surface_frame = if let Some(surface) = &mut self.surface {
+            let frame = match surface.surface.get_current_texture() {
+                Ok(frame) => frame,
+                Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                    surface.surface.configure(&self.device, &surface.config);
+                    surface
+                        .surface
+                        .get_current_texture()
+                        .map_err(|error| RenderError::Backend(error.to_string()))?
+                }
+                Err(error) => return Err(RenderError::Backend(error.to_string())),
+            };
+            Some(frame)
+        } else {
+            None
+        };
+        let surface_view = surface_frame
+            .as_ref()
+            .map(|frame| frame.texture.create_view(&wgpu::TextureViewDescriptor::default()));
+        let output_view = surface_view.as_ref().unwrap_or(&self.target_view);
+
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -392,10 +483,15 @@ impl WgpuRenderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Krust 2D sprite pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.target_view,
+                    view: output_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.075,
+                            g: 0.085,
+                            b: 0.105,
+                            a: 1.0,
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -415,6 +511,9 @@ impl WgpuRenderer {
             }
         }
         self.queue.submit(Some(encoder.finish()));
+        if let Some(frame) = surface_frame {
+            frame.present();
+        }
         self.rendered = true;
         Ok(())
     }
@@ -440,9 +539,9 @@ impl Renderer for WgpuRenderer {
         if !self.frame_open {
             return Err(RenderError::Backend("begin_frame was not called".into()));
         }
-        self.render()?;
+        let result = self.render();
         self.frame_open = false;
-        Ok(())
+        result
     }
 }
 
@@ -460,7 +559,11 @@ fn validate_size(size: FrameSize) -> Result<(), RenderError> {
     Ok(())
 }
 
-fn create_target(device: &wgpu::Device, size: FrameSize) -> (wgpu::Texture, wgpu::TextureView) {
+fn create_target(
+    device: &wgpu::Device,
+    size: FrameSize,
+    format: wgpu::TextureFormat,
+) -> (wgpu::Texture, wgpu::TextureView) {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Krust offscreen viewport"),
         size: wgpu::Extent3d {
@@ -471,7 +574,7 @@ fn create_target(device: &wgpu::Device, size: FrameSize) -> (wgpu::Texture, wgpu
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
+        format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
