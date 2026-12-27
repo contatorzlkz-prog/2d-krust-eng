@@ -121,7 +121,7 @@ impl EditorDocument {
         }
     }
 
-    fn mark_dirty(&mut self) {
+    pub(super) fn mark_dirty(&mut self) {
         self.revision = self.revision.saturating_add(1);
     }
 
