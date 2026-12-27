@@ -801,8 +801,8 @@ mod tests {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        let _project = krust_project::ProjectRoot::create(&path, "IPC save")
-            .expect("create project");
+        let _project =
+            krust_project::ProjectRoot::create(&path, "IPC save").expect("create project");
         let mut document = EditorDocument::open_project(&path).expect("open project");
         let mutation = handle_ipc_request(
             &mut document,
