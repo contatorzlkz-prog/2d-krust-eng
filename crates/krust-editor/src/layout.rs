@@ -6,10 +6,10 @@ use egui::{Id, Sense, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
 use krust_core::{EntityId, Scene, SceneCommand, SceneHistory};
 use krust_math::{Rect, Vec2};
+use krust_project::ProjectRoot;
 use krust_render::Color;
 use krust_runtime::RuntimeSession;
 use krust_runtime::SpriteBinding;
-use krust_project::ProjectRoot;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EditorTab {
@@ -103,8 +103,14 @@ impl EditorDocument {
     }
 
     pub fn save_scene(&mut self) -> Result<(), String> {
-        let project = self.project.as_ref().ok_or_else(|| "no project is open".to_owned())?;
-        let scene_path = self.scene_path.as_ref().ok_or_else(|| "no scene save path is associated".to_owned())?;
+        let project = self
+            .project
+            .as_ref()
+            .ok_or_else(|| "no project is open".to_owned())?;
+        let scene_path = self
+            .scene_path
+            .as_ref()
+            .ok_or_else(|| "no scene save path is associated".to_owned())?;
         project
             .save_scene(scene_path, &self.scene)
             .map_err(|error| error.to_string())?;
