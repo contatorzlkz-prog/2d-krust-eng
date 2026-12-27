@@ -3,7 +3,6 @@
 pub mod layout;
 
 use std::{
-    fs,
     sync::{
         mpsc::{sync_channel, SyncSender},
         Arc,
@@ -721,6 +720,7 @@ fn map_key(code: KeyCode) -> Option<Key> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn project_document_tracks_dirty_state_and_saves() {
