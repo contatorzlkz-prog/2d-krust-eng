@@ -1,6 +1,6 @@
 //! Dockable editor workspace with live scene hierarchy and inspector.
 
-use std::collections::VecDeque;
+use std::{collections::VecDeque, path::PathBuf};
 
 use egui::{Id, Sense, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
@@ -9,6 +9,7 @@ use krust_math::{Rect, Vec2};
 use krust_render::Color;
 use krust_runtime::RuntimeSession;
 use krust_runtime::SpriteBinding;
+use krust_project::ProjectRoot;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EditorTab {
@@ -45,6 +46,10 @@ pub struct EditorDocument {
     pub viewport_rect: Option<egui::Rect>,
     pub(super) checkpoints: VecDeque<EditorCheckpoint>,
     pub(super) next_checkpoint_id: u64,
+    pub project: Option<ProjectRoot>,
+    pub scene_path: Option<PathBuf>,
+    revision: u64,
+    saved_revision: u64,
 }
 
 impl Default for EditorDocument {
@@ -61,11 +66,65 @@ impl Default for EditorDocument {
             viewport_rect: None,
             checkpoints: VecDeque::new(),
             next_checkpoint_id: 1,
+            project: None,
+            scene_path: None,
+            revision: 1,
+            saved_revision: 0,
         }
     }
 }
 
 impl EditorDocument {
+    pub fn open_project(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
+        let project = ProjectRoot::open(path).map_err(|error| error.to_string())?;
+        let scene_path = project.manifest().project.start_scene.clone();
+        let scene = project
+            .load_scene(&scene_path)
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
+            scene,
+            runtime: RuntimeSession::default(),
+            history: SceneHistory::default(),
+            selected: None,
+            camera_position: Vec2::ZERO,
+            camera_zoom: 1.0,
+            viewport_rect: None,
+            checkpoints: VecDeque::new(),
+            next_checkpoint_id: 1,
+            project: Some(project),
+            scene_path: Some(scene_path),
+            revision: 1,
+            saved_revision: 1,
+        })
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.revision != self.saved_revision
+    }
+
+    pub fn save_scene(&mut self) -> Result<(), String> {
+        let project = self.project.as_ref().ok_or_else(|| "no project is open".to_owned())?;
+        let scene_path = self.scene_path.as_ref().ok_or_else(|| "no scene save path is associated".to_owned())?;
+        project
+            .save_scene(scene_path, &self.scene)
+            .map_err(|error| error.to_string())?;
+        self.saved_revision = self.revision;
+        Ok(())
+    }
+
+    pub fn execute_command(&mut self, command: SceneCommand) -> bool {
+        if self.history.execute(&mut self.scene, command).is_ok() {
+            self.mark_dirty();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn mark_dirty(&mut self) {
+        self.revision = self.revision.saturating_add(1);
+    }
+
     const CHECKPOINT_LIMIT: usize = 16;
     const CHECKPOINT_SCENE_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 
@@ -109,6 +168,7 @@ impl EditorDocument {
         self.scene = scene;
         self.history = history;
         self.selected = selected.filter(|id| self.scene.entity(*id).is_some());
+        self.mark_dirty();
         true
     }
 
@@ -122,24 +182,17 @@ impl EditorDocument {
 
     pub fn create_entity(&mut self) {
         let next_number = self.scene.len() + 1;
-        let result = self.history.execute(
-            &mut self.scene,
-            SceneCommand::CreateEntity {
-                name: format!("Sprite {next_number}"),
-            },
-        );
-        if result.is_ok() {
+        let changed = self.execute_command(SceneCommand::CreateEntity {
+            name: format!("Sprite {next_number}"),
+        });
+        if changed {
             self.selected = self.scene.entities().last().map(|entity| entity.id);
         }
     }
 
     pub fn delete_selected(&mut self) {
         if let Some(id) = self.selected {
-            if self
-                .history
-                .execute(&mut self.scene, SceneCommand::DeleteEntity { id })
-                .is_ok()
-            {
+            if self.execute_command(SceneCommand::DeleteEntity { id }) {
                 self.selected = None;
             }
         }
@@ -164,6 +217,7 @@ impl EditorDocument {
         let previous_ids: Vec<EntityId> = self.scene.entities().map(|entity| entity.id).collect();
         if self.history.undo(&mut self.scene).unwrap_or(false) {
             self.sync_selection_after_history_change(&previous_ids);
+            self.mark_dirty();
         }
     }
 
@@ -171,6 +225,7 @@ impl EditorDocument {
         let previous_ids: Vec<EntityId> = self.scene.entities().map(|entity| entity.id).collect();
         if self.history.redo(&mut self.scene).unwrap_or(false) {
             self.sync_selection_after_history_change(&previous_ids);
+            self.mark_dirty();
         }
     }
 }
@@ -389,10 +444,8 @@ impl EditorTabViewer<'_> {
         let mut name = entity.name;
         ui.label("Nome");
         if ui.text_edit_singleline(&mut name).changed() {
-            let _ = self
-                .document
-                .history
-                .execute(&mut self.document.scene, SceneCommand::SetName { id, name });
+            self.document
+                .execute_command(SceneCommand::SetName { id, name });
         }
         ui.add_space(8.0);
         ui.strong("Transform");
@@ -415,10 +468,8 @@ impl EditorTabViewer<'_> {
             ui.add(egui::DragValue::new(&mut transform.scale.y).speed(0.01));
         });
         if transform != entity.transform {
-            let _ = self.document.history.execute(
-                &mut self.document.scene,
-                SceneCommand::SetTransform { id, transform },
-            );
+            self.document
+                .execute_command(SceneCommand::SetTransform { id, transform });
         }
         ui.add_space(12.0);
         if ui.button("Excluir objeto").clicked() {
