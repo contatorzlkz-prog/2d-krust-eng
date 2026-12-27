@@ -94,8 +94,6 @@ impl Default for EditorDocument {
             pending_save_as_path: None,
             scene_switch_confirmation: false,
             pending_scene_path: None,
-            project_switch_confirmation: false,
-            pending_project_path: None,
             close_confirmation: false,
             should_close: false,
         }
@@ -129,6 +127,8 @@ impl EditorDocument {
             project_error: None,
             save_as_path: "scenes/level.kscene".to_owned(),
             open_scene_path: "scenes/main.kscene".to_owned(),
+            project_switch_confirmation: false,
+            pending_project_path: None,
             overwrite_confirmation: false,
             pending_save_as_path: None,
             scene_switch_confirmation: false,
