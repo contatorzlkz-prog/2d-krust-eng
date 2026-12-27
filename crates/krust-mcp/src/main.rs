@@ -345,9 +345,12 @@ impl ProjectContext {
                     entity_count,
                     can_undo,
                     can_redo,
+                    is_dirty,
+                    scene_path,
                 } => json!({
                     "ok": true, "is_running": is_running, "entity_count": entity_count,
-                    "can_undo": can_undo, "can_redo": can_redo
+                    "can_undo": can_undo, "can_redo": can_redo,
+                    "is_dirty": is_dirty, "scene_path": scene_path
                 }),
                 EditorResponse::Applied => json!({"ok": true}),
                 EditorResponse::HistoryChanged { changed } => {
