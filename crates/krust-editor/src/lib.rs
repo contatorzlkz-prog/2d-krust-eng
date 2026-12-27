@@ -686,9 +686,11 @@ mod tests {
         assert!(!document.is_dirty());
         document.undo();
         assert!(document.is_dirty());
+        document.save_scene().expect("save after undo");
+        assert!(!document.is_dirty());
         document.play().expect("play");
         document.stop();
-        assert!(document.is_dirty());
+        assert!(!document.is_dirty());
         fs::remove_dir_all(path).expect("remove project");
     }
 
