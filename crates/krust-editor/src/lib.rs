@@ -676,9 +676,8 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                     ui.label("Abrir projeto — caminho da pasta");
                     ui.text_edit_singleline(&mut document.project_path_input);
                     if ui.button("Abrir outro projeto").clicked() {
-                        open_project_path = Some(std::path::PathBuf::from(
-                            document.project_path_input.trim(),
-                        ));
+                        open_project_path =
+                            Some(std::path::PathBuf::from(document.project_path_input.trim()));
                         ui.close_menu();
                     }
                     ui.separator();
