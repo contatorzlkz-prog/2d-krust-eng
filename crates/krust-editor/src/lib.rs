@@ -94,7 +94,14 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                 }
 
                 match event {
-                    WindowEvent::CloseRequested => target.exit(),
+                    WindowEvent::CloseRequested => {
+                        if document.is_dirty() {
+                            document.close_confirmation = true;
+                            window.request_redraw();
+                        } else {
+                            target.exit();
+                        }
+                    },
                     WindowEvent::Resized(size) => {
                         if size.width > 0 && size.height > 0 {
                             window.request_redraw();
@@ -149,6 +156,9 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                             let output = egui_context.run(raw_input, |context| {
                                 draw_editor(context, &mut layout, &mut document);
                             });
+                            if document.should_close {
+                                target.exit();
+                            }
                             egui_state.handle_platform_output(&window, output.platform_output);
 
                             let paint_jobs =
@@ -703,6 +713,39 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
     egui::CentralPanel::default()
         .frame(egui::Frame::none())
         .show(context, |ui| layout.show(ui, document));
+
+    if document.close_confirmation {
+        egui::Window::new("Alterações não salvas")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(context, |ui| {
+                ui.label("Há alterações que ainda não foram salvas.");
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            document.scene_path.is_some(),
+                            egui::Button::new("Salvar e sair"),
+                        )
+                        .clicked()
+                    {
+                        match document.save_scene() {
+                            Ok(()) => document.should_close = true,
+                            Err(error) => document.project_error = Some(error),
+                        }
+                    }
+                    if ui.button("Descartar e sair").clicked() {
+                        document.should_close = true;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        document.close_confirmation = false;
+                    }
+                });
+                if let Some(error) = &document.project_error {
+                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                }
+            });
+    }
 }
 
 fn map_key(code: KeyCode) -> Option<Key> {
