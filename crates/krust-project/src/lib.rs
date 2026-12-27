@@ -173,9 +173,7 @@ impl ProjectRoot {
                 return Err(ProjectError::InvalidPath);
             };
             destination.push(part);
-            if destination.exists() {
-                reject_symlink(&destination)?;
-            }
+            reject_symlink(&destination)?;
         }
         let parent = destination.parent().ok_or(ProjectError::InvalidPath)?;
         let canonical_parent = fs::canonicalize(parent).map_err(ProjectError::Io)?;
