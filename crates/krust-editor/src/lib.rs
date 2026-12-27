@@ -793,6 +793,44 @@ mod tests {
     }
 
     #[test]
+    fn ipc_save_persists_the_associated_scene_without_accepting_a_path() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let path = std::env::temp_dir().join(format!(
+            "krust-editor-ipc-save-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _project = krust_project::ProjectRoot::create(&path, "IPC save")
+            .expect("create project");
+        let mut document = EditorDocument::open_project(&path).expect("open project");
+        let mutation = handle_ipc_request(
+            &mut document,
+            EditorRequest::ApplyMutation {
+                mutation: SceneMutation::CreateEntity {
+                    name: "Saved by MCP".to_owned(),
+                },
+            },
+        );
+        assert_eq!(mutation, EditorResponse::Applied);
+        assert!(document.is_dirty());
+        assert_eq!(
+            handle_ipc_request(&mut document, EditorRequest::SaveScene),
+            EditorResponse::Applied
+        );
+        assert!(!document.is_dirty());
+        let project = krust_project::ProjectRoot::open(&path).expect("reopen project");
+        assert_eq!(
+            project
+                .load_scene("scenes/main.kscene")
+                .expect("load saved scene")
+                .len(),
+            2
+        );
+        fs::remove_dir_all(path).expect("remove project");
+    }
+
+    #[test]
     fn maps_keyboard_keys_to_runtime_input() {
         assert_eq!(map_key(KeyCode::ArrowLeft), Some(Key::Left));
         assert_eq!(map_key(KeyCode::KeyD), Some(Key::Right));
