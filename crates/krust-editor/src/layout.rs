@@ -53,6 +53,12 @@ pub struct EditorDocument {
     pub project_path_input: String,
     pub project_name_input: String,
     pub project_error: Option<String>,
+    pub save_as_path: String,
+    pub open_scene_path: String,
+    pub(super) overwrite_confirmation: bool,
+    pub(super) pending_save_as_path: Option<PathBuf>,
+    pub(super) scene_switch_confirmation: bool,
+    pub(super) pending_scene_path: Option<PathBuf>,
     pub(super) close_confirmation: bool,
     pub(super) should_close: bool,
 }
@@ -78,6 +84,12 @@ impl Default for EditorDocument {
             project_path_input: String::new(),
             project_name_input: "My Game".to_owned(),
             project_error: None,
+            save_as_path: "scenes/level.kscene".to_owned(),
+            open_scene_path: "scenes/main.kscene".to_owned(),
+            overwrite_confirmation: false,
+            pending_save_as_path: None,
+            scene_switch_confirmation: false,
+            pending_scene_path: None,
             close_confirmation: false,
             should_close: false,
         }
@@ -139,6 +151,40 @@ impl EditorDocument {
             .save_scene(scene_path, &self.scene)
             .map_err(|error| error.to_string())?;
         self.saved_revision = self.revision;
+        Ok(())
+    }
+
+    pub fn save_scene_as(&mut self, relative: impl AsRef<std::path::Path>) -> Result<(), String> {
+        let project = self
+            .project
+            .as_ref()
+            .ok_or_else(|| "no project is open".to_owned())?;
+        let relative = relative.as_ref().to_path_buf();
+        project
+            .save_scene(&relative, &self.scene)
+            .map_err(|error| error.to_string())?;
+        self.scene_path = Some(relative);
+        self.saved_revision = self.revision;
+        Ok(())
+    }
+
+    pub fn open_scene(&mut self, relative: impl AsRef<std::path::Path>) -> Result<(), String> {
+        let project = self
+            .project
+            .as_ref()
+            .ok_or_else(|| "no project is open".to_owned())?;
+        let relative = relative.as_ref().to_path_buf();
+        let scene = project
+            .load_scene(&relative)
+            .map_err(|error| error.to_string())?;
+        self.runtime.stop();
+        self.selected = scene.entities().next().map(|entity| entity.id);
+        self.scene = scene;
+        self.history = SceneHistory::default();
+        self.scene_path = Some(relative);
+        self.revision = 0;
+        self.saved_revision = 0;
+        self.checkpoints.clear();
         Ok(())
     }
 
