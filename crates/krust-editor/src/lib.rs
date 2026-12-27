@@ -655,6 +655,7 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
 
     let mut save_as_path = None;
     let mut open_scene_path = None;
+    let mut open_project_path = None;
     egui::TopBottomPanel::top("krust_editor_toolbar")
         .exact_height(40.0)
         .show(context, |ui| {
@@ -672,6 +673,15 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                         .unwrap_or("Cena sem título"),
                 );
                 ui.menu_button("Arquivo", |ui| {
+                    ui.label("Abrir projeto — caminho da pasta");
+                    ui.text_edit_singleline(&mut document.project_path_input);
+                    if ui.button("Abrir outro projeto").clicked() {
+                        open_project_path = Some(std::path::PathBuf::from(
+                            document.project_path_input.trim(),
+                        ));
+                        ui.close_menu();
+                    }
+                    ui.separator();
                     ui.label("Salvar como — caminho relativo ao projeto");
                     ui.text_edit_singleline(&mut document.save_as_path);
                     if ui.button("Salvar como...").clicked() {
@@ -751,6 +761,20 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
         }
     }
 
+    if let Some(path) = open_project_path {
+        if path.as_os_str().is_empty() {
+            document.project_error = Some("informe a pasta do projeto".to_owned());
+        } else if document.is_dirty() {
+            document.pending_project_path = Some(path);
+            document.project_switch_confirmation = true;
+        } else {
+            match EditorDocument::open_project(&path) {
+                Ok(opened) => *document = opened,
+                Err(error) => document.project_error = Some(error),
+            }
+        }
+    }
+
     if let Some(path) = open_scene_path {
         if document.is_dirty() {
             document.pending_scene_path = Some(path);
@@ -763,6 +787,45 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
     egui::CentralPanel::default()
         .frame(egui::Frame::none())
         .show(context, |ui| layout.show(ui, document));
+
+    if document.project_switch_confirmation {
+        egui::Window::new("Alterações não salvas")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(context, |ui| {
+                ui.label("Salve ou descarte as alterações antes de trocar de projeto.");
+                ui.horizontal(|ui| {
+                    if ui.button("Salvar e abrir").clicked() {
+                        match document.save_scene() {
+                            Ok(()) => {
+                                if let Some(path) = document.pending_project_path.take() {
+                                    match EditorDocument::open_project(path) {
+                                        Ok(opened) => *document = opened,
+                                        Err(error) => document.project_error = Some(error),
+                                    }
+                                }
+                                document.project_switch_confirmation = false;
+                            }
+                            Err(error) => document.project_error = Some(error),
+                        }
+                    }
+                    if ui.button("Descartar e abrir").clicked() {
+                        if let Some(path) = document.pending_project_path.take() {
+                            match EditorDocument::open_project(path) {
+                                Ok(opened) => *document = opened,
+                                Err(error) => document.project_error = Some(error),
+                            }
+                        }
+                        document.project_switch_confirmation = false;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        document.pending_project_path = None;
+                        document.project_switch_confirmation = false;
+                    }
+                });
+            });
+    }
 
     if document.overwrite_confirmation {
         egui::Window::new("Confirmar sobrescrita")
