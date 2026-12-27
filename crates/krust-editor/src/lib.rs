@@ -685,18 +685,15 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                     ui.label("Salvar como — caminho relativo ao projeto");
                     ui.text_edit_singleline(&mut document.save_as_path);
                     if ui.button("Salvar como...").clicked() {
-                        save_as_path = Some(std::path::PathBuf::from(
-                            document.save_as_path.trim(),
-                        ));
+                        save_as_path = Some(std::path::PathBuf::from(document.save_as_path.trim()));
                         ui.close_menu();
                     }
                     ui.separator();
                     ui.label("Abrir cena — caminho relativo ao projeto");
                     ui.text_edit_singleline(&mut document.open_scene_path);
                     if ui.button("Abrir cena").clicked() {
-                        open_scene_path = Some(std::path::PathBuf::from(
-                            document.open_scene_path.trim(),
-                        ));
+                        open_scene_path =
+                            Some(std::path::PathBuf::from(document.open_scene_path.trim()));
                         ui.close_menu();
                     }
                 });
@@ -1019,8 +1016,8 @@ mod tests {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        let _project = krust_project::ProjectRoot::create(&path, "Scene workflow")
-            .expect("create project");
+        let _project =
+            krust_project::ProjectRoot::create(&path, "Scene workflow").expect("create project");
         let mut document = EditorDocument::open_project(&path).expect("open project");
         document.create_entity();
         assert!(document.is_dirty());
