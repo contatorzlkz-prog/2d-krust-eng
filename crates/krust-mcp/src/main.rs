@@ -619,7 +619,9 @@ impl KrustMcp {
         encode(self.project.editor_request(EditorRequest::GetStatus))
     }
 
-    #[tool(description = "Salva a cena atualmente aberta no caminho associado ao documento. Não aceita caminhos arbitrários.")]
+    #[tool(
+        description = "Salva a cena atualmente aberta no caminho associado ao documento. Não aceita caminhos arbitrários."
+    )]
     fn editor_save_scene(&self) -> String {
         encode(self.project.editor_request(EditorRequest::SaveScene))
     }
