@@ -121,6 +121,12 @@ impl EditorDocument {
             project_path_input: String::new(),
             project_name_input: "My Game".to_owned(),
             project_error: None,
+            save_as_path: "scenes/level.kscene".to_owned(),
+            open_scene_path: "scenes/main.kscene".to_owned(),
+            overwrite_confirmation: false,
+            pending_save_as_path: None,
+            scene_switch_confirmation: false,
+            pending_scene_path: None,
             close_confirmation: false,
             should_close: false,
         })
