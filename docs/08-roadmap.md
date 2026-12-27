@@ -11,6 +11,7 @@
 | M5 | UI nativa | janela, viewport, hierarchy, inspector e docking básico |
 | M6 | MCP leitura | handshake, tools list, project tree, inspect e diagnostics |
 | M7 | MCP escrita/visual | checkpoints, mutações tipadas, run/stop e captura |
+| M8 | Persistência de projeto/cenas | criar/abrir projeto, abrir/salvar cena, estado dirty e salvamento MCP seguro |
 
 ## Sequência
 ```text
@@ -21,7 +22,7 @@ M0 -> M1 -> M2 -> M3 -> M4 -> M5
 
 ## Estado de implementação
 - M0: workspace e CI configurados.
-- M1: base inicial de matemática e cena implementada; comandos de domínio, componentes completos e undo/redo ainda pendentes.
+- M1: base de matemática, IDs, cena e serialização implementada. Comandos tipados e undo/redo foram entregues posteriormente no M7; sistema genérico de componentes continua pendente.
 - M2: importação PNG RGBA8, recipes de spritesheet versionadas/validadas e atlas shelf determinístico implementados. Formatos adicionais e integração no editor pendentes.
 - M3: câmera 2D, ordenação, batching, backend Null e backend WGPU offscreen implementados. Captura RGBA8 em RAM com limite de 256 MiB. Testes CPU-only cobrem geometria, UVs, câmera, rotação, dimensões não positivas e rejeição de valores não finitos. Inicialização de adaptador e apresentação ainda precisam de validação em GPU real.
 - M4: runtime com sessão Play/Stop isolada, passo fixo, limite de catch-up, input por teclado e exemplo headless. Integração completa de assets e componentes persistentes ainda pendente.
@@ -34,3 +35,7 @@ A base de domínio está implementada: `SceneCommand` fornece mutações tipadas
 A fundação do contrato IPC está em `krust-ipc`: envelopes versionados com correlação por request ID, requests/responses tipados e frames JSON delimitados por newline com limite de 8 MiB. O socket Unix usa permissões 0600; o named pipe Windows usa DACL restrita e rejeita clientes remotos. Os jobs Windows e Linux do CI #149 passaram. O editor inicia o servidor IPC em thread separada e encaminha pedidos para a thread da UI via `EventLoopProxy` e canal de resposta. O processo `krust-mcp` agora atua como cliente IPC: status, criação/exclusão, edição de nome/transform, undo/redo e Play/Stop são expostos como tools MCP e encaminhados ao editor ativo. As mutações passam por `SceneHistory`; no Unix, o cliente valida o diretório privado e o tipo do socket, e o servidor recupera sockets obsoletos somente após verificar que são sockets recusando conexão e revalidar device/inode. Checkpoints e captura de viewport estão integrados ao editor e às tools MCP; detalhes e limites estão descritos no parágrafo de conclusão do M7.
 
 A exclusão de entidade é documentada como operação destrutiva que exige solicitação/confirmação do usuário. O CI #169 passou nos jobs Linux (formatação, check, testes e Clippy do workspace) e Windows (formatação, check, testes e Clippy de `krust-ipc`). Testes MCP cobrem metadados de capacidade, endpoint ausente e uma troca IPC Unix completa com servidor simulado, incluindo correlação do request ID e interpretação do status. Essa integração testa o cliente e o transporte, mas não substitui uma sessão com o editor real nem handshake/chamadas com ChatGPT ou Claude. Checkpoints em memória agora capturam a cena base, seleção e histórico Undo/Redo; `editor_create_checkpoint` retorna um ID e `editor_restore_checkpoint` restaura o snapshot e encerra o Play ativo. O editor mantém até 16 checkpoints recentes, com limite de 8 MiB por cena; IDs expirados ou inválidos são rejeitados. A captura de viewport em RAM agora copia o frame da cena para um alvo offscreen no mesmo ciclo de renderização, faz readback RGBA8 e reduz a imagem para no máximo 512×512 antes de responder via IPC/MCP. A captura exclui a camada de painéis egui e usa o último frame renderizado. O limite de frame IPC foi elevado para 8 MiB para transportar imagens limitadas. Testes CPU cobrem a redução da captura, proporção, bytes RGBA, ausência de upscale e frames inválidos. O CI #202 passou nos jobs Linux e Windows, incluindo formatação, compilação, testes e Clippy no workspace (Linux) e validação de `krust-ipc` (Windows). A implementação do marco está concluída no código; ainda é necessária validação ponta a ponta com GPU/editor real e clientes MCP reais.
+
+
+## M8 — escopo definido; implementação não iniciada
+O M8 foi especificado em `docs/10-m8-persistencia.md`. O foco é persistência real de projetos e cenas: manifest TOML tipado, criação/abertura de projeto, abertura/salvamento de `.kscene`, caminhos confinados, escrita segura, estado de alterações não salvas e uma tool MCP para salvar a cena atual. A implementação será dividida em etapas: API de projeto/persistência, integração do editor e integração IPC/MCP. Importação de assets, autosave, recuperação de crash, scripts e exportação ficam fora deste marco. O CI #202 passou nos jobs Linux e Windows; isso valida o commit documental anterior, não a futura implementação do M8.
