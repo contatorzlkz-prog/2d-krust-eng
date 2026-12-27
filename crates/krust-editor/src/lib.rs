@@ -332,6 +332,12 @@ fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> 
             entity_count: document.scene.len(),
             can_undo: document.history.can_undo(),
             can_redo: document.history.can_redo(),
+            is_dirty: document.is_dirty(),
+            scene_path: document.scene_path.as_ref().map(|path| path.to_string_lossy().into_owned()),
+        },
+        EditorRequest::SaveScene => match document.save_scene() {
+            Ok(()) => EditorResponse::Applied,
+            Err(error) => ipc_error("save_failed", &error),
         },
         EditorRequest::ApplyMutation { mutation } => {
             let command = match mutation {
@@ -355,6 +361,7 @@ fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> 
                     } else if deleted == document.selected {
                         document.selected = None;
                     }
+                    document.mark_dirty();
                     EditorResponse::Applied
                 }
                 Err(error) => ipc_error("mutation_rejected", &error.to_string()),
