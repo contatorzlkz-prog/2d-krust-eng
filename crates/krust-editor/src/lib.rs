@@ -115,7 +115,12 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                                     input.set_key(key, event.state == ElementState::Pressed);
                                 }
                                 if code == KeyCode::Escape && event.state == ElementState::Pressed {
-                                    target.exit();
+                                    if document.is_dirty() {
+                                        document.close_confirmation = true;
+                                        window.request_redraw();
+                                    } else {
+                                        target.exit();
+                                    }
                                 } else {
                                     window.request_redraw();
                                 }
@@ -939,6 +944,42 @@ mod tests {
                 .len(),
             2
         );
+        fs::remove_dir_all(path).expect("remove project");
+    }
+
+    #[test]
+    fn save_as_and_open_scene_preserve_document_integrity() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let path = std::env::temp_dir().join(format!(
+            "krust-editor-scenes-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _project = krust_project::ProjectRoot::create(&path, "Scene workflow")
+            .expect("create project");
+        let mut document = EditorDocument::open_project(&path).expect("open project");
+        document.create_entity();
+        assert!(document.is_dirty());
+        document
+            .save_scene_as("scenes/alternate.kscene")
+            .expect("save scene as");
+        assert!(!document.is_dirty());
+        assert_eq!(
+            document.scene_path.as_deref(),
+            Some(std::path::Path::new("scenes/alternate.kscene"))
+        );
+
+        document.create_entity();
+        assert_eq!(document.scene.len(), 2);
+        document
+            .open_scene("scenes/alternate.kscene")
+            .expect("open secondary scene");
+        assert_eq!(document.scene.len(), 1);
+        assert!(!document.is_dirty());
+        assert!(!document.history.can_undo());
+        assert!(document.open_scene("../outside.kscene").is_err());
+        assert_eq!(document.scene.len(), 1);
         fs::remove_dir_all(path).expect("remove project");
     }
 
