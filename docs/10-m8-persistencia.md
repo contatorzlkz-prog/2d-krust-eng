@@ -8,18 +8,20 @@ M8 não é o marco de importação de assets, scripting Luau, build/exportação
 
 ## Estado de partida verificado
 
-- `Scene` já possui JSON versionado (`schema_version`) e `to_json`/`from_json`.
-- `krust.toml` já é lido pelo MCP como TOML, mas ainda não existe um modelo de projeto compartilhado.
-- O editor agora apresenta uma tela inicial para criar ou abrir um projeto por caminho informado; não assume o diretório atual como projeto.
-- `EditorDocument` mantém cena, histórico, runtime, checkpoints, raiz/caminho de cena e revisões dirty/saved.
-- O formato de projeto prevê `krust.toml`, `scenes/` e caminhos relativos à raiz. O editor ainda não implementa abrir/salvar.
+- `Scene` possui JSON versionado (`schema_version`) e serialização `to_json`/`from_json`.
+- A crate compartilhada `krust-project` implementa o manifest TOML tipado/versionado, criação e abertura de projetos, resolução confinada de caminhos e persistência de cenas.
+- O editor inicia em uma tela de criação/abertura por caminho; não assume o diretório de trabalho como projeto.
+- `EditorDocument` mantém raiz/caminho do projeto, cena atual, histórico, runtime, checkpoints e revisões dirty/saved.
 
 ## Progresso de implementação
 
-- Criada a crate `krust-project` com manifest TOML tipado/versionado, criação mínima de projeto, abertura validada, leitura de cenas `.kscene`, limite de 8 MiB, rejeição de traversal/symlinks e salvamento por temporário validado com substituição atômica (rename Unix; `MoveFileExW` com replace/write-through no Windows).
-- O editor tem tela inicial de criação/abertura por caminho, indicador dirty, botão Salvar e confirmação ao fechar com alterações. Mutação UI/MCP, Undo/Redo e restore de checkpoint marcam dirty; Play/Stop não altera a revisão da cena de edição.
-- IPC/MCP expõem `editor_save_scene` sem parâmetro de caminho e `editor_get_status` informa dirty e caminho associado.
-- Ainda pendentes: Save As com confirmação de sobrescrita, abrir outra cena dentro do projeto, confirmação ao trocar projeto/cena e validação manual de todos os fluxos no Windows. O projeto está em implementação, não concluído.
+- Projeto: criação mínima sem sobrescrever diretórios existentes; abertura valida manifest e cena inicial antes de substituir o documento.
+- Persistência: leitura e gravação de `.kscene` com limite de 8 MiB, rejeição de traversal/absolutos/symlinks e substituição atômica (rename Unix; `MoveFileExW` com replace/write-through no Windows).
+- Editor: tela inicial, Save, Save As com confirmação explícita de sobrescrita, abertura de cenas secundárias por caminho relativo e troca de projeto/cena com opções salvar, descartar ou cancelar.
+- Estado: mutações UI/MCP, Undo/Redo e restore de checkpoint marcam dirty; salvar atualiza a revisão salva; Play/Stop não marca a cena de edição como alterada. Escape também respeita a confirmação de fechamento.
+- IPC/MCP: `editor_save_scene` salva somente no caminho associado ao documento; `editor_get_status` informa dirty e caminho da cena.
+- Testes: round-trip, caminhos inválidos, symlinks, salvamento por IPC, Save As, abertura de cena e estado dirty. O CI #252 passou no Linux (formatação, check, testes e Clippy do workspace) e Windows (formatação, check, testes e Clippy de `krust-ipc`/`krust-project`).
+- Pendente: validação manual dos fluxos completos na interface Windows. O CI Windows não compila nem executa a janela gráfica do editor; nenhuma validação GPU real foi feita.
 
 ## Entregas
 
