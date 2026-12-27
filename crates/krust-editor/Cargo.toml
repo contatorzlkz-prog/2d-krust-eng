@@ -18,3 +18,4 @@ egui-winit = "0.27.2"
 pollster = "0.3"
 wgpu = "0.19"
 winit = "0.29"
+krust-project = { path = "../krust-project" }
