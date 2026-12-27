@@ -10,9 +10,16 @@ M8 não é o marco de importação de assets, scripting Luau, build/exportação
 
 - `Scene` já possui JSON versionado (`schema_version`) e `to_json`/`from_json`.
 - `krust.toml` já é lido pelo MCP como TOML, mas ainda não existe um modelo de projeto compartilhado.
-- O editor inicia usando o diretório de trabalho atual e cria uma cena de exemplo em memória.
-- `EditorDocument` mantém cena, histórico, runtime e checkpoints, mas não mantém caminho de projeto/cena nem estado dirty.
+- O editor agora apresenta uma tela inicial para criar ou abrir um projeto por caminho informado; não assume o diretório atual como projeto.
+- `EditorDocument` mantém cena, histórico, runtime, checkpoints, raiz/caminho de cena e revisões dirty/saved.
 - O formato de projeto prevê `krust.toml`, `scenes/` e caminhos relativos à raiz. O editor ainda não implementa abrir/salvar.
+
+## Progresso de implementação
+
+- Criada a crate `krust-project` com manifest TOML tipado/versionado, criação mínima de projeto, abertura validada, leitura de cenas `.kscene`, limite de 8 MiB, rejeição de traversal/symlinks e salvamento por temporário validado com substituição atômica (rename Unix; `MoveFileExW` com replace/write-through no Windows).
+- O editor tem tela inicial de criação/abertura por caminho, indicador dirty, botão Salvar e confirmação ao fechar com alterações. Mutação UI/MCP, Undo/Redo e restore de checkpoint marcam dirty; Play/Stop não altera a revisão da cena de edição.
+- IPC/MCP expõem `editor_save_scene` sem parâmetro de caminho e `editor_get_status` informa dirty e caminho associado.
+- Ainda pendentes: Save As com confirmação de sobrescrita, abrir outra cena dentro do projeto, confirmação ao trocar projeto/cena e validação manual de todos os fluxos no Windows. O projeto está em implementação, não concluído.
 
 ## Entregas
 
