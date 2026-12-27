@@ -101,7 +101,7 @@ pub fn run_window() -> Result<(), Box<dyn std::error::Error>> {
                         } else {
                             target.exit();
                         }
-                    },
+                    }
                     WindowEvent::Resized(size) => {
                         if size.width > 0 && size.height > 0 {
                             window.request_redraw();
