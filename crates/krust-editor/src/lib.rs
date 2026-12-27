@@ -588,6 +588,54 @@ fn configure_theme(context: &egui::Context) {
 }
 
 fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mut EditorDocument) {
+    if document.project.is_none() {
+        let mut open_requested = false;
+        let mut create_requested = false;
+        egui::CentralPanel::default().show(context, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(100.0);
+                ui.heading("Krust Engine 2D");
+                ui.label("Crie um projeto ou abra um projeto existente.");
+                ui.add_space(20.0);
+                ui.label("Pasta do projeto");
+                ui.add(
+                    egui::TextEdit::singleline(&mut document.project_path_input)
+                        .desired_width(360.0)
+                        .hint_text("C:/Games/MeuJogo"),
+                );
+                ui.add_space(8.0);
+                ui.label("Nome do projeto");
+                ui.add(
+                    egui::TextEdit::singleline(&mut document.project_name_input)
+                        .desired_width(360.0),
+                );
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    open_requested = ui.button("Abrir projeto").clicked();
+                    create_requested = ui.button("Criar projeto").clicked();
+                });
+                if let Some(error) = &document.project_error {
+                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                }
+            });
+        });
+        if open_requested {
+            match EditorDocument::open_project(document.project_path_input.trim()) {
+                Ok(opened) => *document = opened,
+                Err(error) => document.project_error = Some(error),
+            }
+        } else if create_requested {
+            match EditorDocument::create_project(
+                document.project_path_input.trim(),
+                document.project_name_input.trim(),
+            ) {
+                Ok(created) => *document = created,
+                Err(error) => document.project_error = Some(error),
+            }
+        }
+        return;
+    }
+
     egui::TopBottomPanel::top("krust_editor_toolbar")
         .exact_height(40.0)
         .show(context, |ui| {
