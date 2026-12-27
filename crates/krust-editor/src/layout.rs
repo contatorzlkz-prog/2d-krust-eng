@@ -53,6 +53,8 @@ pub struct EditorDocument {
     pub project_path_input: String,
     pub project_name_input: String,
     pub project_error: Option<String>,
+    pub(super) close_confirmation: bool,
+    pub(super) should_close: bool,
 }
 
 impl Default for EditorDocument {
@@ -76,6 +78,8 @@ impl Default for EditorDocument {
             project_path_input: String::new(),
             project_name_input: "My Game".to_owned(),
             project_error: None,
+            close_confirmation: false,
+            should_close: false,
         }
     }
 }
@@ -87,11 +91,12 @@ impl EditorDocument {
         let scene = project
             .load_scene(&scene_path)
             .map_err(|error| error.to_string())?;
+        let selected = scene.entities().next().map(|entity| entity.id);
         Ok(Self {
             scene,
             runtime: RuntimeSession::default(),
             history: SceneHistory::default(),
-            selected: None,
+            selected,
             camera_position: Vec2::ZERO,
             camera_zoom: 1.0,
             viewport_rect: None,
