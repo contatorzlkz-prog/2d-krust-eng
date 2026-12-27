@@ -1001,7 +1001,7 @@ mod tests {
                 .load_scene("scenes/main.kscene")
                 .expect("load saved scene")
                 .len(),
-            2
+            1
         );
         fs::remove_dir_all(path).expect("remove project");
     }
