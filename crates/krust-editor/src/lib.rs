@@ -916,7 +916,7 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
             });
     }
     if let Some(error) = &document.project_error {
-        egui::Area::new("krust_project_error")
+        egui::Area::new(egui::Id::new("krust_project_error"))
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0))
             .show(context, |ui| {
                 ui.colored_label(egui::Color32::LIGHT_RED, error);
