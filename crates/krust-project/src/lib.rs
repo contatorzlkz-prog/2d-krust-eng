@@ -66,6 +66,25 @@ pub struct ProjectRoot {
 }
 
 impl ProjectRoot {
+    pub fn create(path: impl AsRef<Path>, name: impl Into<String>) -> Result<Self, ProjectError> {
+        let root = path.as_ref();
+        fs::create_dir(root).map_err(ProjectError::Io)?;
+        let result = (|| {
+            fs::create_dir(root.join("scenes")).map_err(ProjectError::Io)?;
+            let manifest = ProjectManifest::new(name.into());
+            write_new_file(&root.join(MANIFEST_FILE), manifest.to_toml()?.as_bytes())?;
+            let scene = Scene::new();
+            let source = scene.to_json().map_err(|error| ProjectError::InvalidScene(error.to_string()))?;
+            write_new_file(&root.join("scenes/main.kscene"), source.as_bytes())?;
+            Self::open(root)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_dir_all(root);
+        }
+        result
+    }
+
+
     pub fn open(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
         let root = fs::canonicalize(path.as_ref()).map_err(ProjectError::Io)?;
         if !root.is_dir() {
@@ -145,6 +164,16 @@ impl ProjectRoot {
         if result.is_err() { let _ = fs::remove_file(&temp); }
         result
     }
+}
+
+fn write_new_file(path: &Path, contents: &[u8]) -> Result<(), ProjectError> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(ProjectError::Io)?;
+    file.write_all(contents).map_err(ProjectError::Io)?;
+    file.sync_all().map_err(ProjectError::Io)
 }
 
 fn validate_relative_path(path: &Path) -> Result<(), ProjectError> {
@@ -233,6 +262,31 @@ mod tests {
         }
     }
     impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
+
+    #[test]
+    fn creates_minimal_project_without_overwriting_existing_files() {
+        let path = std::env::temp_dir().join(format!(
+            "krust-project-create-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let project = ProjectRoot::create(&path, "Created").expect("create project");
+        assert_eq!(project.manifest().project.name, "Created");
+        assert!(path.join("krust.toml").is_file());
+        assert!(path.join("scenes/main.kscene").is_file());
+        fs::remove_dir_all(&path).expect("remove created project");
+
+        let occupied = std::env::temp_dir().join(format!(
+            "krust-project-occupied-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&occupied).expect("create occupied directory");
+        fs::write(occupied.join("keep.txt"), "keep").expect("write existing file");
+        assert!(ProjectRoot::create(&occupied, "Must not overwrite").is_err());
+        assert_eq!(fs::read_to_string(occupied.join("keep.txt")).expect("read preserved file"), "keep");
+        fs::remove_dir_all(occupied).expect("remove occupied directory");
+    }
 
     #[test]
     fn manifest_round_trip_and_version_validation() {
