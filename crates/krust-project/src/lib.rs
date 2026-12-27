@@ -85,7 +85,9 @@ impl ProjectRoot {
             let manifest = ProjectManifest::new(name.into());
             write_new_file(&root.join(MANIFEST_FILE), manifest.to_toml()?.as_bytes())?;
             let scene = Scene::new();
-            let source = scene.to_json().map_err(|error| ProjectError::InvalidScene(error.to_string()))?;
+            let source = scene
+                .to_json()
+                .map_err(|error| ProjectError::InvalidScene(error.to_string()))?;
             write_new_file(&root.join("scenes/main.kscene"), source.as_bytes())?;
             Self::open(root)
         })();
@@ -94,7 +96,6 @@ impl ProjectRoot {
         }
         result
     }
-
 
     pub fn open(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
         let root = fs::canonicalize(path.as_ref()).map_err(ProjectError::Io)?;
@@ -346,7 +347,11 @@ mod tests {
             Self(path)
         }
     }
-    impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn creates_minimal_project_without_overwriting_existing_files() {
@@ -369,7 +374,10 @@ mod tests {
         fs::create_dir_all(&occupied).expect("create occupied directory");
         fs::write(occupied.join("keep.txt"), "keep").expect("write existing file");
         assert!(ProjectRoot::create(&occupied, "Must not overwrite").is_err());
-        assert_eq!(fs::read_to_string(occupied.join("keep.txt")).expect("read preserved file"), "keep");
+        assert_eq!(
+            fs::read_to_string(occupied.join("keep.txt")).expect("read preserved file"),
+            "keep"
+        );
         fs::remove_dir_all(occupied).expect("remove occupied directory");
     }
 
