@@ -50,6 +50,9 @@ pub struct EditorDocument {
     pub scene_path: Option<PathBuf>,
     revision: u64,
     saved_revision: u64,
+    pub project_path_input: String,
+    pub project_name_input: String,
+    pub project_error: Option<String>,
 }
 
 impl Default for EditorDocument {
@@ -70,6 +73,9 @@ impl Default for EditorDocument {
             scene_path: None,
             revision: 1,
             saved_revision: 0,
+            project_path_input: String::new(),
+            project_name_input: "My Game".to_owned(),
+            project_error: None,
         }
     }
 }
@@ -95,7 +101,18 @@ impl EditorDocument {
             scene_path: Some(scene_path),
             revision: 1,
             saved_revision: 1,
+            project_path_input: String::new(),
+            project_name_input: "My Game".to_owned(),
+            project_error: None,
         })
+    }
+
+    pub fn create_project(
+        path: impl AsRef<std::path::Path>,
+        name: impl Into<String>,
+    ) -> Result<Self, String> {
+        ProjectRoot::create(&path, name).map_err(|error| error.to_string())?;
+        Self::open_project(path)
     }
 
     pub fn is_dirty(&self) -> bool {
