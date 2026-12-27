@@ -888,6 +888,8 @@ mod tests {
         assert_eq!(result["entity_count"], 3);
         assert_eq!(result["can_undo"], true);
         assert_eq!(result["can_redo"], false);
+        assert_eq!(result["is_dirty"], true);
+        assert_eq!(result["scene_path"], "scenes/main.kscene");
         fs::remove_dir_all(root).expect("remove fixture");
     }
 
