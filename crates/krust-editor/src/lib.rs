@@ -333,7 +333,10 @@ fn handle_ipc_request(document: &mut EditorDocument, request: EditorRequest) -> 
             can_undo: document.history.can_undo(),
             can_redo: document.history.can_redo(),
             is_dirty: document.is_dirty(),
-            scene_path: document.scene_path.as_ref().map(|path| path.to_string_lossy().into_owned()),
+            scene_path: document
+                .scene_path
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned()),
         },
         EditorRequest::SaveScene => match document.save_scene() {
             Ok(()) => EditorResponse::Applied,
@@ -661,7 +664,11 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                             eprintln!("Krust save failed: {error}");
                         }
                     }
-                    ui.label(if document.is_dirty() { "● Não salvo" } else { "Salvo" });
+                    ui.label(if document.is_dirty() {
+                        "● Não salvo"
+                    } else {
+                        "Salvo"
+                    });
                     if ui
                         .add_enabled(document.history.can_redo(), egui::Button::new("Redo"))
                         .clicked()
@@ -724,8 +731,8 @@ mod tests {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        let _project = krust_project::ProjectRoot::create(&path, "Editor test")
-            .expect("create project");
+        let _project =
+            krust_project::ProjectRoot::create(&path, "Editor test").expect("create project");
         let mut document = EditorDocument::open_project(&path).expect("open project");
         assert!(!document.is_dirty());
         document.create_entity();
