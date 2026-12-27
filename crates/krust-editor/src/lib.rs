@@ -648,6 +648,8 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
         return;
     }
 
+    let mut save_as_path = None;
+    let mut open_scene_path = None;
     egui::TopBottomPanel::top("krust_editor_toolbar")
         .exact_height(40.0)
         .show(context, |ui| {
@@ -664,13 +666,32 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                         .and_then(|name| name.to_str())
                         .unwrap_or("Cena sem título"),
                 );
+                ui.menu_button("Arquivo", |ui| {
+                    ui.label("Salvar como — caminho relativo ao projeto");
+                    ui.text_edit_singleline(&mut document.save_as_path);
+                    if ui.button("Salvar como...").clicked() {
+                        save_as_path = Some(std::path::PathBuf::from(
+                            document.save_as_path.trim(),
+                        ));
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    ui.label("Abrir cena — caminho relativo ao projeto");
+                    ui.text_edit_singleline(&mut document.open_scene_path);
+                    if ui.button("Abrir cena").clicked() {
+                        open_scene_path = Some(std::path::PathBuf::from(
+                            document.open_scene_path.trim(),
+                        ));
+                        ui.close_menu();
+                    }
+                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .add_enabled(document.scene_path.is_some(), egui::Button::new("Salvar"))
                         .clicked()
                     {
                         if let Err(error) = document.save_scene() {
-                            eprintln!("Krust save failed: {error}");
+                            document.project_error = Some(error);
                         }
                     }
                     ui.label(if document.is_dirty() {
@@ -697,7 +718,7 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                         }
                     } else if ui.button("Play").clicked() {
                         if let Err(error) = document.play() {
-                            eprintln!("Krust cannot start runtime: {error}");
+                            document.project_error = Some(error.to_string());
                         }
                     }
                     ui.separator();
@@ -710,9 +731,96 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
             });
         });
 
+    if let Some(path) = save_as_path {
+        if path.as_os_str().is_empty() {
+            document.project_error = Some("informe um caminho relativo .kscene".to_owned());
+        } else if document
+            .project
+            .as_ref()
+            .is_some_and(|project| project.root().join(&path).exists())
+        {
+            document.pending_save_as_path = Some(path);
+            document.overwrite_confirmation = true;
+        } else if let Err(error) = document.save_scene_as(&path) {
+            document.project_error = Some(error);
+        }
+    }
+
+    if let Some(path) = open_scene_path {
+        if document.is_dirty() {
+            document.pending_scene_path = Some(path);
+            document.scene_switch_confirmation = true;
+        } else if let Err(error) = document.open_scene(&path) {
+            document.project_error = Some(error);
+        }
+    }
+
     egui::CentralPanel::default()
         .frame(egui::Frame::none())
         .show(context, |ui| layout.show(ui, document));
+
+    if document.overwrite_confirmation {
+        egui::Window::new("Confirmar sobrescrita")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(context, |ui| {
+                ui.label("O arquivo já existe. Deseja substituí-lo?");
+                ui.horizontal(|ui| {
+                    if ui.button("Sobrescrever").clicked() {
+                        if let Some(path) = document.pending_save_as_path.take() {
+                            match document.save_scene_as(path) {
+                                Ok(()) => document.overwrite_confirmation = false,
+                                Err(error) => document.project_error = Some(error),
+                            }
+                        } else {
+                            document.overwrite_confirmation = false;
+                        }
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        document.pending_save_as_path = None;
+                        document.overwrite_confirmation = false;
+                    }
+                });
+            });
+    }
+
+    if document.scene_switch_confirmation {
+        egui::Window::new("Alterações não salvas")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(context, |ui| {
+                ui.label("Salve ou descarte as alterações antes de abrir outra cena.");
+                ui.horizontal(|ui| {
+                    if ui.button("Salvar e abrir").clicked() {
+                        match document.save_scene() {
+                            Ok(()) => {
+                                if let Some(path) = document.pending_scene_path.take() {
+                                    if let Err(error) = document.open_scene(path) {
+                                        document.project_error = Some(error);
+                                    }
+                                }
+                                document.scene_switch_confirmation = false;
+                            }
+                            Err(error) => document.project_error = Some(error),
+                        }
+                    }
+                    if ui.button("Descartar e abrir").clicked() {
+                        if let Some(path) = document.pending_scene_path.take() {
+                            if let Err(error) = document.open_scene(path) {
+                                document.project_error = Some(error);
+                            }
+                        }
+                        document.scene_switch_confirmation = false;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        document.pending_scene_path = None;
+                        document.scene_switch_confirmation = false;
+                    }
+                });
+            });
+    }
 
     if document.close_confirmation {
         egui::Window::new("Alterações não salvas")
@@ -741,9 +849,13 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                         document.close_confirmation = false;
                     }
                 });
-                if let Some(error) = &document.project_error {
-                    ui.colored_label(egui::Color32::LIGHT_RED, error);
-                }
+            });
+    }
+    if let Some(error) = &document.project_error {
+        egui::Area::new("krust_project_error")
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0))
+            .show(context, |ui| {
+                ui.colored_label(egui::Color32::LIGHT_RED, error);
             });
     }
 }
