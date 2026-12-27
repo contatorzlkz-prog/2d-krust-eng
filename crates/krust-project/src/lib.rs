@@ -55,7 +55,7 @@ impl ProjectManifest {
                 manifest.project.format_version,
             ));
         }
-        validate_relative_path(&manifest.project.start_scene)?;
+        validate_scene_path(&manifest.project.start_scene)?;
         if manifest.project.name.trim().is_empty() {
             return Err(ProjectError::InvalidManifest(
                 "project name cannot be empty".into(),
@@ -144,6 +144,7 @@ impl ProjectRoot {
     }
 
     pub fn load_scene(&self, relative: impl AsRef<Path>) -> Result<Scene, ProjectError> {
+        validate_scene_path(relative.as_ref())?;
         let path = self.resolve_existing_file(relative)?;
         let metadata = fs::metadata(&path).map_err(ProjectError::Io)?;
         if metadata.len() > SCENE_LIMIT_BYTES {
@@ -167,7 +168,7 @@ impl ProjectRoot {
         scene: &Scene,
     ) -> Result<(), ProjectError> {
         let relative = relative.as_ref();
-        validate_relative_path(relative)?;
+        validate_scene_path(relative)?;
         let mut destination = self.root.clone();
         for component in relative.components() {
             let Component::Normal(part) = component else {
@@ -223,6 +224,14 @@ fn write_new_file(path: &Path, contents: &[u8]) -> Result<(), ProjectError> {
         .map_err(ProjectError::Io)?;
     file.write_all(contents).map_err(ProjectError::Io)?;
     file.sync_all().map_err(ProjectError::Io)
+}
+
+fn validate_scene_path(path: &Path) -> Result<(), ProjectError> {
+    validate_relative_path(path)?;
+    if path.extension().and_then(|extension| extension.to_str()) != Some("kscene") {
+        return Err(ProjectError::InvalidPath);
+    }
+    Ok(())
 }
 
 fn validate_relative_path(path: &Path) -> Result<(), ProjectError> {
