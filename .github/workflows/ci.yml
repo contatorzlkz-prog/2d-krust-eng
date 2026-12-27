@@ -40,7 +40,13 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Check IPC crate
         run: cargo check -p krust-ipc --all-targets
+      - name: Check project persistence crate
+        run: cargo check -p krust-project --all-targets
       - name: Run IPC tests
         run: cargo test -p krust-ipc
+      - name: Run project persistence tests
+        run: cargo test -p krust-project
       - name: Clippy IPC
         run: cargo clippy -p krust-ipc --all-targets -- -D warnings
+      - name: Clippy project persistence
+        run: cargo clippy -p krust-project --all-targets -- -D warnings
