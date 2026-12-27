@@ -619,6 +619,11 @@ impl KrustMcp {
         encode(self.project.editor_request(EditorRequest::GetStatus))
     }
 
+    #[tool(description = "Salva a cena atualmente aberta no caminho associado ao documento. Não aceita caminhos arbitrários.")]
+    fn editor_save_scene(&self) -> String {
+        encode(self.project.editor_request(EditorRequest::SaveScene))
+    }
+
     #[tool(
         description = "Cria uma entidade na cena aberta do editor. A alteração entra no histórico Undo/Redo."
     )]
@@ -862,6 +867,8 @@ mod tests {
                     entity_count: 3,
                     can_undo: true,
                     can_redo: false,
+                    is_dirty: true,
+                    scene_path: Some("scenes/main.kscene".to_owned()),
                 },
             };
             let encoded = krust_ipc::encode_frame(&response).expect("encode editor response");
