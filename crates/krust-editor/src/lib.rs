@@ -3,6 +3,7 @@
 pub mod layout;
 
 use std::{
+    fs,
     sync::{
         mpsc::{sync_channel, SyncSender},
         Arc,
@@ -588,8 +589,24 @@ fn draw_editor(context: &egui::Context, layout: &mut EditorLayout, document: &mu
                 ui.separator();
                 ui.label("2D EDITOR");
                 ui.separator();
-                ui.label("Cena sem título");
+                ui.label(
+                    document
+                        .scene_path
+                        .as_ref()
+                        .and_then(|path| path.file_name())
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("Cena sem título"),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(document.scene_path.is_some(), egui::Button::new("Salvar"))
+                        .clicked()
+                    {
+                        if let Err(error) = document.save_scene() {
+                            eprintln!("Krust save failed: {error}");
+                        }
+                    }
+                    ui.label(if document.is_dirty() { "● Não salvo" } else { "Salvo" });
                     if ui
                         .add_enabled(document.history.can_redo(), egui::Button::new("Redo"))
                         .clicked()
@@ -642,6 +659,31 @@ fn map_key(code: KeyCode) -> Option<Key> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_document_tracks_dirty_state_and_saves() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let path = std::env::temp_dir().join(format!(
+            "krust-editor-project-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _project = krust_project::ProjectRoot::create(&path, "Editor test")
+            .expect("create project");
+        let mut document = EditorDocument::open_project(&path).expect("open project");
+        assert!(!document.is_dirty());
+        document.create_entity();
+        assert!(document.is_dirty());
+        document.save_scene().expect("save scene");
+        assert!(!document.is_dirty());
+        document.undo();
+        assert!(document.is_dirty());
+        document.play().expect("play");
+        document.stop();
+        assert!(document.is_dirty());
+        fs::remove_dir_all(path).expect("remove project");
+    }
 
     #[test]
     fn maps_keyboard_keys_to_runtime_input() {
