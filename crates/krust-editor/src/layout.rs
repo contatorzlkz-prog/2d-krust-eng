@@ -109,6 +109,8 @@ impl EditorDocument {
             project_path_input: String::new(),
             project_name_input: "My Game".to_owned(),
             project_error: None,
+            close_confirmation: false,
+            should_close: false,
         })
     }
 
