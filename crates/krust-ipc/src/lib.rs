@@ -27,6 +27,7 @@ pub struct RequestEnvelope {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EditorRequest {
     GetStatus,
+    SaveScene,
     ApplyMutation { mutation: SceneMutation },
     Undo,
     Redo,
@@ -61,6 +62,8 @@ pub enum EditorResponse {
         entity_count: usize,
         can_undo: bool,
         can_redo: bool,
+        is_dirty: bool,
+        scene_path: Option<String>,
     },
     Applied,
     HistoryChanged {
