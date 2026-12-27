@@ -29,33 +29,44 @@ pub struct ProjectSettings {
     pub start_scene: PathBuf,
 }
 
-fn default_format_version() -> u32 { PROJECT_FORMAT_VERSION }
-fn default_start_scene() -> PathBuf { PathBuf::from("scenes/main.kscene") }
+fn default_format_version() -> u32 {
+    PROJECT_FORMAT_VERSION
+}
+fn default_start_scene() -> PathBuf {
+    PathBuf::from("scenes/main.kscene")
+}
 
 impl ProjectManifest {
     pub fn new(name: impl Into<String>) -> Self {
-        Self { project: ProjectSettings {
-            name: name.into(),
-            format_version: PROJECT_FORMAT_VERSION,
-            start_scene: default_start_scene(),
-        }}
+        Self {
+            project: ProjectSettings {
+                name: name.into(),
+                format_version: PROJECT_FORMAT_VERSION,
+                start_scene: default_start_scene(),
+            },
+        }
     }
 
     pub fn parse(source: &str) -> Result<Self, ProjectError> {
         let manifest: Self = toml::from_str(source)
             .map_err(|error| ProjectError::InvalidManifest(error.to_string()))?;
         if manifest.project.format_version != PROJECT_FORMAT_VERSION {
-            return Err(ProjectError::UnsupportedProjectFormat(manifest.project.format_version));
+            return Err(ProjectError::UnsupportedProjectFormat(
+                manifest.project.format_version,
+            ));
         }
         validate_relative_path(&manifest.project.start_scene)?;
         if manifest.project.name.trim().is_empty() {
-            return Err(ProjectError::InvalidManifest("project name cannot be empty".into()));
+            return Err(ProjectError::InvalidManifest(
+                "project name cannot be empty".into(),
+            ));
         }
         Ok(manifest)
     }
 
     pub fn to_toml(&self) -> Result<String, ProjectError> {
-        toml::to_string_pretty(self).map_err(|error| ProjectError::InvalidManifest(error.to_string()))
+        toml::to_string_pretty(self)
+            .map_err(|error| ProjectError::InvalidManifest(error.to_string()))
     }
 }
 
@@ -103,15 +114,24 @@ impl ProjectRoot {
         Ok(project)
     }
 
-    pub fn root(&self) -> &Path { &self.root }
-    pub fn manifest(&self) -> &ProjectManifest { &self.manifest }
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+    pub fn manifest(&self) -> &ProjectManifest {
+        &self.manifest
+    }
 
-    pub fn resolve_existing_file(&self, relative: impl AsRef<Path>) -> Result<PathBuf, ProjectError> {
+    pub fn resolve_existing_file(
+        &self,
+        relative: impl AsRef<Path>,
+    ) -> Result<PathBuf, ProjectError> {
         let relative = relative.as_ref();
         validate_relative_path(relative)?;
         let mut current = self.root.clone();
         for component in relative.components() {
-            let Component::Normal(part) = component else { return Err(ProjectError::InvalidPath); };
+            let Component::Normal(part) = component else {
+                return Err(ProjectError::InvalidPath);
+            };
             current.push(part);
             reject_symlink(&current)?;
         }
@@ -125,43 +145,73 @@ impl ProjectRoot {
     pub fn load_scene(&self, relative: impl AsRef<Path>) -> Result<Scene, ProjectError> {
         let path = self.resolve_existing_file(relative)?;
         let metadata = fs::metadata(&path).map_err(ProjectError::Io)?;
-        if metadata.len() > SCENE_LIMIT_BYTES { return Err(ProjectError::SceneTooLarge); }
+        if metadata.len() > SCENE_LIMIT_BYTES {
+            return Err(ProjectError::SceneTooLarge);
+        }
         let mut source = String::with_capacity(metadata.len() as usize);
-        fs::File::open(path).map_err(ProjectError::Io)?
-            .take(SCENE_LIMIT_BYTES + 1).read_to_string(&mut source).map_err(ProjectError::Io)?;
-        if source.len() as u64 > SCENE_LIMIT_BYTES { return Err(ProjectError::SceneTooLarge); }
+        fs::File::open(path)
+            .map_err(ProjectError::Io)?
+            .take(SCENE_LIMIT_BYTES + 1)
+            .read_to_string(&mut source)
+            .map_err(ProjectError::Io)?;
+        if source.len() as u64 > SCENE_LIMIT_BYTES {
+            return Err(ProjectError::SceneTooLarge);
+        }
         Scene::from_json(&source).map_err(|error| ProjectError::InvalidScene(error.to_string()))
     }
 
-    pub fn save_scene(&self, relative: impl AsRef<Path>, scene: &Scene) -> Result<(), ProjectError> {
+    pub fn save_scene(
+        &self,
+        relative: impl AsRef<Path>,
+        scene: &Scene,
+    ) -> Result<(), ProjectError> {
         let relative = relative.as_ref();
         validate_relative_path(relative)?;
         let mut destination = self.root.clone();
         for component in relative.components() {
-            let Component::Normal(part) = component else { return Err(ProjectError::InvalidPath); };
+            let Component::Normal(part) = component else {
+                return Err(ProjectError::InvalidPath);
+            };
             destination.push(part);
-            if destination.exists() { reject_symlink(&destination)?; }
+            if destination.exists() {
+                reject_symlink(&destination)?;
+            }
         }
         let parent = destination.parent().ok_or(ProjectError::InvalidPath)?;
         let canonical_parent = fs::canonicalize(parent).map_err(ProjectError::Io)?;
-        if !canonical_parent.starts_with(&self.root) { return Err(ProjectError::PathOutsideProject); }
-        if destination.exists() && !destination.is_file() { return Err(ProjectError::InvalidPath); }
+        if !canonical_parent.starts_with(&self.root) {
+            return Err(ProjectError::PathOutsideProject);
+        }
+        if destination.exists() && !destination.is_file() {
+            return Err(ProjectError::InvalidPath);
+        }
 
-        let contents = scene.to_json().map_err(|error| ProjectError::InvalidScene(error.to_string()))?;
-        if contents.len() as u64 > SCENE_LIMIT_BYTES { return Err(ProjectError::SceneTooLarge); }
+        let contents = scene
+            .to_json()
+            .map_err(|error| ProjectError::InvalidScene(error.to_string()))?;
+        if contents.len() as u64 > SCENE_LIMIT_BYTES {
+            return Err(ProjectError::SceneTooLarge);
+        }
         let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
         let temp = parent.join(format!(".krust-scene-{}-{id}.tmp", std::process::id()));
         let result = (|| {
-            let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temp)
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)
                 .map_err(ProjectError::Io)?;
-            file.write_all(contents.as_bytes()).map_err(ProjectError::Io)?;
+            file.write_all(contents.as_bytes())
+                .map_err(ProjectError::Io)?;
             file.sync_all().map_err(ProjectError::Io)?;
             let check = fs::read_to_string(&temp).map_err(ProjectError::Io)?;
-            Scene::from_json(&check).map_err(|error| ProjectError::InvalidScene(error.to_string()))?;
+            Scene::from_json(&check)
+                .map_err(|error| ProjectError::InvalidScene(error.to_string()))?;
             replace_file(&temp, &destination).map_err(ProjectError::Io)?;
             Ok(())
         })();
-        if result.is_err() { let _ = fs::remove_file(&temp); }
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
         result
     }
 }
@@ -177,8 +227,12 @@ fn write_new_file(path: &Path, contents: &[u8]) -> Result<(), ProjectError> {
 }
 
 fn validate_relative_path(path: &Path) -> Result<(), ProjectError> {
-    if path.as_os_str().is_empty() || path.is_absolute()
-        || path.components().any(|part| !matches!(part, Component::Normal(_))) {
+    if path.as_os_str().is_empty()
+        || path.is_absolute()
+        || path
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+    {
         return Err(ProjectError::InvalidPath);
     }
     Ok(())
@@ -201,11 +255,27 @@ fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
     let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-    let destination: Vec<u16> = destination.as_os_str().encode_wide().chain(Some(0)).collect();
-    let result = unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) };
-    if result == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+    let destination: Vec<u16> = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    let result = unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            destination.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if result == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 
 #[derive(Debug)]
@@ -227,12 +297,17 @@ impl std::fmt::Display for ProjectError {
         match self {
             Self::Io(e) => write!(f, "project I/O error: {e}"),
             Self::NotDirectory => write!(f, "project root is not a directory"),
-            Self::InvalidPath => write!(f, "path must be a non-empty relative path without traversal"),
+            Self::InvalidPath => write!(
+                f,
+                "path must be a non-empty relative path without traversal"
+            ),
             Self::PathOutsideProject => write!(f, "path resolves outside the project"),
             Self::SymlinkRejected => write!(f, "symbolic links are not allowed in project paths"),
             Self::ManifestTooLarge => write!(f, "project manifest exceeds 1 MiB"),
             Self::SceneTooLarge => write!(f, "scene exceeds the 8 MiB limit"),
-            Self::UnsupportedProjectFormat(v) => write!(f, "unsupported project format version: {v}"),
+            Self::UnsupportedProjectFormat(v) => {
+                write!(f, "unsupported project format version: {v}")
+            }
             Self::InvalidManifest(e) => write!(f, "invalid project manifest: {e}"),
             Self::InvalidScene(e) => write!(f, "invalid scene: {e}"),
         }
@@ -240,7 +315,11 @@ impl std::fmt::Display for ProjectError {
 }
 impl std::error::Error for ProjectError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        if let Self::Io(error) = self { Some(error) } else { None }
+        if let Self::Io(error) = self {
+            Some(error)
+        } else {
+            None
+        }
     }
 }
 
@@ -253,11 +332,19 @@ mod tests {
     struct Fixture(PathBuf);
     impl Fixture {
         fn new() -> Self {
-            let path = std::env::temp_dir().join(format!("krust-project-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            let path = std::env::temp_dir().join(format!(
+                "krust-project-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
             fs::create_dir_all(path.join("scenes")).expect("create fixture");
             let manifest = ProjectManifest::new("Fixture").to_toml().expect("manifest");
             fs::write(path.join(MANIFEST_FILE), manifest).expect("write manifest");
-            fs::write(path.join("scenes/main.kscene"), Scene::new().to_json().expect("scene")).expect("write scene");
+            fs::write(
+                path.join("scenes/main.kscene"),
+                Scene::new().to_json().expect("scene"),
+            )
+            .expect("write scene");
             Self(path)
         }
     }
@@ -291,9 +378,13 @@ mod tests {
     #[test]
     fn manifest_round_trip_and_version_validation() {
         let manifest = ProjectManifest::new("Demo");
-        let parsed = ProjectManifest::parse(&manifest.to_toml().expect("serialize")).expect("parse");
+        let parsed =
+            ProjectManifest::parse(&manifest.to_toml().expect("serialize")).expect("parse");
         assert_eq!(parsed, manifest);
-        assert!(matches!(ProjectManifest::parse("[project]\nname='x'\nformat_version=99"), Err(ProjectError::UnsupportedProjectFormat(99))));
+        assert!(matches!(
+            ProjectManifest::parse("[project]\nname='x'\nformat_version=99"),
+            Err(ProjectError::UnsupportedProjectFormat(99))
+        ));
     }
 
     #[test]
@@ -302,17 +393,31 @@ mod tests {
         let project = ProjectRoot::open(&fixture.0).expect("open");
         let mut scene = project.load_scene("scenes/main.kscene").expect("load");
         scene.create_entity("Player");
-        project.save_scene("scenes/main.kscene", &scene).expect("save");
-        assert_eq!(project.load_scene("scenes/main.kscene").expect("reload"), scene);
+        project
+            .save_scene("scenes/main.kscene", &scene)
+            .expect("save");
+        assert_eq!(
+            project.load_scene("scenes/main.kscene").expect("reload"),
+            scene
+        );
     }
 
     #[test]
     fn rejects_traversal_absolute_paths_and_missing_manifest() {
         let fixture = Fixture::new();
         let project = ProjectRoot::open(&fixture.0).expect("open");
-        assert!(matches!(project.load_scene("../outside.kscene"), Err(ProjectError::InvalidPath)));
-        assert!(matches!(project.load_scene(fixture.0.join("scenes/main.kscene")), Err(ProjectError::InvalidPath)));
-        assert!(matches!(ProjectRoot::open(fixture.0.join("missing")), Err(ProjectError::Io(_))));
+        assert!(matches!(
+            project.load_scene("../outside.kscene"),
+            Err(ProjectError::InvalidPath)
+        ));
+        assert!(matches!(
+            project.load_scene(fixture.0.join("scenes/main.kscene")),
+            Err(ProjectError::InvalidPath)
+        ));
+        assert!(matches!(
+            ProjectRoot::open(fixture.0.join("missing")),
+            Err(ProjectError::Io(_))
+        ));
     }
 
     #[cfg(unix)]
@@ -324,6 +429,9 @@ mod tests {
         fs::write(&outside, Scene::new().to_json().expect("scene")).expect("outside");
         symlink(&outside, fixture.0.join("scenes/link.kscene")).expect("symlink");
         let project = ProjectRoot::open(&fixture.0).expect("open");
-        assert!(matches!(project.load_scene("scenes/link.kscene"), Err(ProjectError::SymlinkRejected)));
+        assert!(matches!(
+            project.load_scene("scenes/link.kscene"),
+            Err(ProjectError::SymlinkRejected)
+        ));
     }
 }
