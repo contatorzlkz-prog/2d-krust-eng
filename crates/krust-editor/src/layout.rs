@@ -73,7 +73,7 @@ impl Default for EditorDocument {
             next_checkpoint_id: 1,
             project: None,
             scene_path: None,
-            revision: 1,
+            revision: 0,
             saved_revision: 0,
             project_path_input: String::new(),
             project_name_input: "My Game".to_owned(),
